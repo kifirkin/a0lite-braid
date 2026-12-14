@@ -1,7 +1,8 @@
 """Workers: a0lite turns started for a brief, and the registry of them.
 
 A worker is one a0lite process of its own, launched with its brief and detached, so it goes on
-after the command that started it: `braid workers start w1 --brief brief.md --cwd dir`.
+after the command that started it: `braid workers start w1 --brief brief.md --cwd dir`. With
+`--worktree dir` it first gets a git worktree of its own (braid/worktrees.py) and works in that.
 The registry, `A0LITE_HOME/braid/workers.json`, is an object by worker id: what was started,
 where, and how it ended. `check` reads the process, `close` ends it.
 
@@ -15,7 +16,7 @@ import signal
 import time
 from pathlib import Path
 
-from braid import launch
+from braid import launch, worktrees
 
 HELP = "Start, list, check and close the a0lite workers of briefs"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -75,25 +76,57 @@ def find(id: str, home: Path) -> dict:
     return worker
 
 
-def start(id: str, brief: str, cwd: str, branch: str | None, home: Path) -> dict:
-    """Launch an a0lite turn for the brief, detached, and record it as running."""
+def start(
+    id: str,
+    brief: str,
+    cwd: str | None,
+    branch: str | None,
+    home: Path,
+    worktree: str | None = None,
+    base: str | None = None,
+    repo: str | None = None,
+) -> dict:
+    """Launch an a0lite turn for the brief, detached, and record it as running.
+
+    With a worktree, the tree is created first and the worker works in it: the recorded cwd is
+    the tree, and --cwd is not needed. If the launch fails, the tree is removed again.
+    """
     if not ID.fullmatch(id):
         raise ValueError("A worker id is letters, digits, dot, dash or underscore, and starts with a letter or digit")
+    if cwd and worktree:
+        raise ValueError("Give --cwd or --worktree, not both")
+    if not cwd and not worktree:
+        raise ValueError("Give --cwd, or --worktree for a tree of the worker's own")
+    if (base or repo) and not worktree:
+        raise ValueError("--base and --repo belong with --worktree")
     brief_path = Path(brief).expanduser().resolve()
     if not brief_path.is_file():
         raise FileNotFoundError(f"No brief at {brief_path}")
     text = brief_path.read_text(encoding="utf-8")
     if not text.strip():
         raise ValueError(f"The brief {brief_path} is empty")
-    directory = Path(cwd).expanduser().resolve()
-    if not directory.is_dir():
-        raise NotADirectoryError(f"No directory at {directory}")
+    directory = None
+    if cwd:
+        directory = Path(cwd).expanduser().resolve()
+        if not directory.is_dir():
+            raise NotADirectoryError(f"No directory at {directory}")
     workers = read(home)
     if (old := workers.get(id)) and alive(old.get("pid")):
         raise ValueError(f"Worker {id} runs already, pid {old['pid']}")
+    tree = None
+    if worktree:
+        repository = Path(repo).expanduser() if repo else Path.cwd()
+        branch = branch or f"worker/{id}/{worktrees.slug(Path(worktree).name)}"
+        tree = worktrees.create(repository, worktree, branch, base or "HEAD")
+        directory = Path(tree["path"])
     log = home / "braid" / "workers" / f"{id}.log"
     env = launch.environment(home, {"BRAID_WORKER": id, "BRAID_WORKER_BRIEF": str(brief_path)})
-    process = launch.start(text, directory, log, env)
+    try:
+        process = launch.start(text, directory, log, env)
+    except OSError:
+        if tree:
+            worktrees.remove(repository, tree["path"], force=True)
+        raise
     workers[id] = {
         "id": id,
         "pid": process.pid,
@@ -169,8 +202,11 @@ def add_arguments(parser) -> None:
     start = verbs.add_parser("start", help="Start an a0lite worker on a brief")
     start.add_argument("id", help="The worker's name in the registry")
     start.add_argument("--brief", required=True, help="The brief file the worker works from")
-    start.add_argument("--cwd", required=True, help="The directory the worker works in")
+    start.add_argument("--cwd", help="The directory the worker works in")
     start.add_argument("--branch", help="The branch it works on, recorded")
+    start.add_argument("--worktree", help="Create a git worktree there and work in it instead of --cwd")
+    start.add_argument("--base", help="The commit the worktree's branch starts from (default HEAD)")
+    start.add_argument("--repo", help="The repository the worktree is added to (default: this directory's)")
     verbs.add_parser("list", help="List the workers")
     check = verbs.add_parser("check", help="Say whether a worker's process runs")
     check.add_argument("id")
@@ -182,7 +218,7 @@ def add_arguments(parser) -> None:
 def run(args) -> int:
     home_dir = home(args)
     if args.verb == "start":
-        worker = start(args.id, args.brief, args.cwd, args.branch, home_dir)
+        worker = start(args.id, args.brief, args.cwd, args.branch, home_dir, worktree=args.worktree, base=args.base, repo=args.repo)
         if args.json:
             print(json.dumps(worker, ensure_ascii=False))
         else:

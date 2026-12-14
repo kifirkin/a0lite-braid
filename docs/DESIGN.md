@@ -55,7 +55,7 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
   skills/...                   braid's skills as a0lite skills
   prompts/...                  braid prompt fragments
 braid/                          the Python package (CLI + stores), importable by tests
-  memory.py  journal.py  workers.py  cli.py
+  memory.py  journal.py  workers.py  worktrees.py  cli.py
 tests/                          python3 -m unittest discover
 ```
 
@@ -69,6 +69,7 @@ tests/                          python3 -m unittest discover
 - `braid scratchpad get|set|add <text>`
 - `braid journal [add] <text> [--tag T]` - an entry; add is the default verb
 - `braid journal list [--date DAY] [--limit N]`, `braid journal search <query>`, `braid journal show|rm <id>`
-- `braid worker register|list|close` (registry JSON under `A0LITE_HOME/braid/workers.json`)
+- `braid workers start|list|check|close` (registry JSON under `A0LITE_HOME/braid/workers.json`; `start --worktree dir` gives a worker a git worktree of its own)
+- `braid worktrees create|list|remove` (the git worktrees of workers, in a repository)
 
 Every command prints JSON (one line) or plain text; exit 0 success, 1 refusal with a reason.
