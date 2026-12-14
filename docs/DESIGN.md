@@ -63,9 +63,9 @@ tests/                          python3 -m unittest discover
 
 `python3 -m braid <group> <verb>` (plus a `bin/braid` wrapper):
 
-- `braid memory recall <query>` - semantic search (substring/token match on the JSONL store)
-- `braid memory remember <text> --type semantic|episodic|heuristic --tags a,b`
-- `braid memory episodes ...`, `braid memory heuristic add ...`
+- `braid memory add <text> [--type semantic|episodic|heuristic] [--tags a,b] [--importance 0.5] [--source s]`
+- `braid memory search <query> [--type T] [--tag T] [--limit N]` - substring/token match on the JSONL store
+- `braid memory list [--type T] [--limit N]`, `braid memory forget <id>`
 - `braid scratchpad get|set|add <text>`
 - `braid journal append` (JSON on stdin), `braid journal tail`, `braid journal search <query>`
 - `braid worker register|list|close` (registry JSON under `A0LITE_HOME/braid/workers.json`)
