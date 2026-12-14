@@ -1,6 +1,6 @@
 ---
 name: skill-usage
-description: "Measure skill adoption from durable counters and session telemetry: per-skill suggested/loaded/claimed/actual counts, conversion rates, and active/needs-refresh/prune buckets. Use when measuring whether skills are actually used, taking before/after metrics around a skill or scoring change, deciding keep/refresh/deprecate for a skill, or reporting adoption - the skills-subsystem instrument (skill_stats tool, skills-usage.json, injection-tracker). Do NOT use for general research, code search, or project metrics outside the skills subsystem."
+description: "Measure skill adoption in this port from chat scrollback: per-skill read counts, conversion from a catalog line to a read, and active or never-read buckets. Use when deciding keep, refresh or prune for a skill, taking before/after numbers around a skill change, or reporting adoption. Do NOT use for general research or project metrics outside the skills subsystem."
 triggers:
   - "skill adoption"
   - "skill usage"
@@ -13,7 +13,7 @@ verdict: KEEP
 
 # Skill Usage: Measuring Skill Adoption
 
-Skill loading is unmeasured. This skill turns "skills are barely used" from an owner observation into a number you can act on. No new runtime code is needed: the table is per skill, computed from telemetry already on disk.
+Skill loading is unmeasured by a0lite. This skill turns "skills are barely used" from an owner observation into a number you can act on, computed from what is already on disk.
 
 The validation-first stance: **a zero-evidence skill must NOT be KEEP.** Every skill is suspect until measured. This skill is the measurement instrument; `meta-improvement` is the evolution engine. Run this first, feed the result to `meta-improvement`.
 
@@ -24,64 +24,50 @@ The validation-first stance: **a zero-evidence skill must NOT be KEEP.** Every s
 - Validating whether a skill improvement changed usage.
 - Answering "is skill X used?" with data, not vibes.
 
-## Step 1: Read the session counters (exact, per-session)
+## Step 1: Count reads in chat scrollback (the only evidence a0lite leaves)
 
-Call the `skill_stats` tool. The reply carries `sessionHasSkillLoad` plus a per-skill map:
+a0lite has no per-skill counters and no matcher: every description is in the system prompt, and the only evidence of use is that an agent read the file. Chats are on disk at `$A0LITE_HOME/chats/<id>/scrollback.jsonl`, one JSON object per line with `kind` (`in`/`out`/`err`) and `text`; tool calls and their results are in the `out`/`err` text, so a read of a skill file leaves its path there.
 
-```json
-{
-  "sessionHasSkillLoad": true,
-  "skills": { "research": { "suggested": 2, "loaded": 1 } }
-}
+```bash
+grep -oh 'skills/[a-z0-9-]*/SKILL.md' "${A0LITE_HOME:-$HOME/.a0lite}"/chats/*/scrollback.jsonl \
+  | sort | uniq -c | sort -rn
 ```
 
-- `suggested` - times the auto-inject whisper **delivered** a suggestion for the skill. The counter moves only after the tracked send path accepted the whisper, so it counts arrivals, not attempts: a suggestion suppressed before delivery consumes no cooldown slot and no count.
-- `loaded` - times the skill was loaded: a SKILL.md read via the `read` tool, plus historical `LOADED <name>` probe claims. The probe reply is no longer solicited - the whisper now asks for the read - so `loaded` tracks detected reads for any suggestion made after the change. `claimed` and `actual` record which trigger fired.
+One line per skill opened at least once. A skill absent from the output was never opened in any chat on this machine.
 
-This is the only **exact** per-skill signal. It is session-scoped: one session's view. For a cross-session picture, read the durable store in Step 2.
+To date the reads, one chat at a time:
 
-## Step 2: Read the durable counters (cross-session)
+```bash
+for chat in "${A0LITE_HOME:-$HOME/.a0lite}"/chats/*/; do
+  echo "$(basename "$chat"): $(grep -oh 'skills/[a-z0-9-]*/SKILL.md' "$chat/scrollback.jsonl" | sort -u | tr '\n' ' ')"
+done
+```
 
-`skills-usage.json` under the braid dir holds the all-time per-skill `suggested` / `loaded` / `claimed` / `actual` counters plus `lastAt`; `skill_stats` returns them under `allTime` / `allTimeTotals` alongside the monthly adoption rollup.
+**This is a floor estimate, not a precision signal** - a read counts whether it helped or not, and a path also appears when you grep or list the skills folder yourself. Use it to confirm a skill is opened at all, never to prove disuse.
 
-To cross-check one session, filter its JSONL for the tracked whisper: entries with `customType: "skills-suggestion"` carry `details.skills` (the names) and `details._braidSource: "skills-auto-inject"`. The stream and the counter are two views of the same event, because the counter increments only on a delivered whisper - a counted suggestion with no entry in the stream is a defect in the counter, not a signal to attribute to the skill.
+## Step 2: Emit the table and bucket
 
-## Step 3: Session-file floor estimate (coarse, label it as an estimate)
-
-Fallback / cross-check: scan session files under `~/.pi/agent/sessions/` for:
-
-- `list_skills` tool calls (discovery attempts), and
-- `read` calls whose path ends in `SKILL.md` (load attempts).
-
-**This is a floor estimate, not a precision signal** - prompt echoes and orchestrator coordination traffic inflate raw counts. Use it to confirm a skill is used at all, never to prove disuse.
-
-## Step 4: Join with an outcome proxy (where available)
-
-Where a turn's reasoning metrics exist (`measureStability`: topic anchor, bigram entropy, self-contradiction), tag each skill-loading turn with a coarse outcome: `stable` (no self-contradiction, anchored) or `unstable`. What matters is the **delta between two runs**, because that is what a change is compared against.
-
-## Step 5: Emit the table and bucket
-
-Emit a table, one row per skill:
-
-| skill    | suggested | loaded | outcome | bucket |
-| -------- | --------- | ------ | ------- | ------ |
-| research | 3         | 2      | stable  | active |
-| meme     | 0         | 0      | -       | prune  |
+| skill    | reads | bucket |
+| -------- | ----- | ------ |
+| research | 2     | active |
+| meme     | 0     | prune  |
 
 Buckets (validation-first):
 
-- **active** - loaded ≥ 1 this measurement window, or loaded with a stable outcome.
-- **needs-refresh** - suggested but never loaded (the suggestion is not converting - the description or excerpt is failing to sell the skill).
-- **prune** - zero suggestions AND zero loads across the window. Mark deprecated with date + reason (see `DEPRECATED.md` convention in `meta-improvement`), or schedule one adoption test before final removal.
+- **active** - read at least once this measurement window.
+- **needs-refresh** - in the catalog but never read: the description is the only pre-load view, and it is not selling the skill.
+- **prune** - never read across a full window: the skill is not part of how this port works.
 
-## Step 6: Persist and feed the loop
+There is no outcome proxy to join here - no per-turn stability metric exists - so the only comparison is the delta between two windows. State the window.
 
-1. `memory_store` the table (tag `skill-usage`, project-scoped) so the next measurement has a baseline.
+## Step 3: Persist and feed the loop
+
+1. `python3 -m braid memory add "<the table>" --tags skill-usage` so the next measurement has a baseline.
 2. Hand the `needs-refresh` and `prune` rows to `meta-improvement` - it owns the evolution/archive loop.
-3. If a skill is suggested but never loaded, the fix is usually the **description** (the LLM's only pre-load view of the skill) - tighten it, don't rewrite the body.
+3. If a skill is listed but never opened, the fix is usually the **description** (the model's only pre-load view of the skill) - tighten it, don't rewrite the body.
 
 ## Failure modes
 
 - **One session is not a trend.** A single session with zero loads proves nothing; measure across a window (e.g. a week) before pruning.
 - **Absence of evidence ≠ evidence of absence.** No counter hit can mean the skill was never relevant, not that it is bad. The honest tag is "unvalidated", not "useless".
-- **Don't prune on a whim.** Rotation is scheduled, not one-off: prune → mark deprecated with date + reason → keep the file as reference until the next pack republish.
+- **Don't prune on a whim.** Rotation is scheduled, not one-off: prune, record the verdict and its reason in the audit doc, then delete the folder in the same change.

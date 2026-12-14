@@ -1,6 +1,6 @@
 ---
 name: skill-authoring
-description: "Use when a skill has to be written, repaired or retired in this repository: a SKILL.md whose frontmatter a validator refuses, a skill that is never suggested or fires on every prompt, a body nobody follows, or a shipped skill with no read evidence. Produces the file, its trigger phrases and the run that proves both. Not for an ordinary text change or a single tool call fix."
+description: "Use when a skill has to be written, repaired or retired in this port: a SKILL.md a0lite does not list, a skill nobody opens, a body nobody follows, or a shipped skill with no read evidence. Produces the file and the run that proves it. Not for an ordinary text change or a single tool call fix."
 validated: 2026-11-02
 verdict: UNVALIDATED
 triggers:
@@ -32,81 +32,62 @@ A skill that answers yes to both is worth its file. A skill that answers no to e
 
 ## Step 1: capture the failing baseline
 
-Run one realistic task without the skill, in a fresh context, and keep what goes wrong word for word. If the run does the right thing, stop: there is nothing to teach, and the file you were about to write would be decoration. The failures are the body's outline and the phrases' vocabulary. One run per claim; a failure nobody observed is a failure you invented.
+Run one realistic task without the skill, in a fresh context, and keep what goes wrong word for word. If the run does the right thing, stop: there is nothing to teach, and the file you were about to write would be decoration. The failures are the body's outline. One run per claim; a failure nobody observed is a failure you invented.
 
 This is the cheapest gate in the process and the one most often skipped. Its cost is one run. Its value is that every later sentence can point at something an agent actually did.
 
 ## Step 2: frontmatter is the interface
 
-Five fields carry weight, and each is read by a different piece of code:
+Five fields appear in the frontmatter, and in this port only the first two are read:
 
-| Field         | Read by                                     | Rule                                                                                                       |
-| ------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `name`        | the catalog, the matcher, the validator     | equals the directory name; `a-z`, `0-9`, hyphen                                                            |
-| `description` | the matcher's keyword leg, the catalog line | one line, at most 1024 chars, and it must name a situation (`Use when ...`); a topic list never fires      |
-| `triggers`    | the trigger reader, then the scorer         | at least 2, at most 16 phrases, each at most 66 chars; one phrase names one skill across the installed set |
-| `validated`   | readers deciding whether to trust it        | an ISO date, the last time evidence supported the file                                                     |
-| `verdict`     | readers deciding what to do next            | one of `KEEP`, `IMPROVE`, `MOVE`, `DEPRECATE`, `UNVALIDATED`                                               |
+| Field         | Read by                 | Rule                                                                                                 |
+| ------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `name`        | discovery, catalog title | equals the directory name; `a-z`, `0-9`, hyphen                                                      |
+| `description` | catalog line             | one line, at most 500 chars, and it must name a situation (`Use when ...`); a topic list never earns the open |
+| `triggers`    | nothing in a0lite        | the source pack's matcher data; carried as provenance, tune nothing here                               |
+| `validated`   | nothing in a0lite        | an ISO date from the source pack's audit                                                              |
+| `verdict`     | nothing in a0lite        | the source pack's audit verdict                                                                       |
 
 Four traps follow.
 
 - **The description must not summarize the workflow.** An agent that reads a workflow summary follows the summary and skips the body: a description saying "code review between tasks" produced one review where the body specified two. Conditions only, in the description; the procedure belongs in the body.
-- **Keep the description on one line.** The validator reads the first `description:` line and strips quotes, so a `>` folded block is read as the single character `>`, and a description that starts on the next line reads as empty.
-- **Declare phrases under `triggers:`, nowhere else.** The reader also accepts a `## trigger:` body heading and a trailing `Triggers:` sentence in the description, but the validator refuses both shapes and counts those files as declaring zero phrases. One format exists; use it.
-- **`governs:` is optional and mostly absent.** It names the tool families a body directs, and the admitted families are the pack's own (`browser`, `document`). Advice about prose, a checklist or a file format directs none of them: leave the key out rather than inventing a family.
+- **500 characters is the cap.** a0lite keeps `DESCRIPTION = 500` characters of a description and silently drops the rest (`a0lite/extensions/skills.py`). Count yours.
+- **A folded block works, an empty first line does not.** The reader joins indented continuation lines, so `description: >-` followed by indented text reads correctly; a `description:` with nothing on its line and unindented text below reads as empty. One line is simplest.
+- **The folder name is the key.** Two skills with the same folder name in different roots: the closer root wins and the other is invisible. A plugin skill loses to a project skill.
 
-## Step 3: phrases a user actually types
+## Step 3: the description is the selector
 
-A phrase is what the user writes when the situation occurs, not a word from the skill's subject. "Skill frontmatter" is a phrase; "skills" is a subject word that appears in every prompt and would fire the skill on unrelated work.
+There is no matcher in a0lite: the catalog lists every skill, and the model decides from the description alone whether to open the file (`a0lite/extensions/skills.py`). The description is the only thing to tune; a phrase list is dead metadata here.
 
-Matching is a case-folded, word-bounded literal test: the phrase occurs where neither neighbour is a letter or digit, so `pane` does not match `paneled`. Four properties follow.
-
-- **A phrase is one wording, not a family of phrasings.** "create a skill" does not occur in "create a new skill", and "write a skill.md" does not occur in "write the SKILL.md frontmatter". Declare the wordings the failing baseline actually used; the articles and the verbs are part of the phrase, and a phrase list that has grown past a dozen entries is usually a list of subject words wearing situation clothes.
-- **A phrase hit alone qualifies the skill.** The scorer awards it the weight of a name match and exempts the skill from the qualification bar, so a phrase is the strongest evidence a file can declare and the easiest thing to over-declare.
-- **A shared phrase makes the choice a coin flip.** Two skills declaring one phrase are ranked against each other on every matching prompt, and the loser is never suggested. The validator refuses the duplicate by name, which is the rule working as intended.
-- **A phrase over 66 characters is silently dropped** by the reader, and the validator refuses the file so the drop never ships. Count characters, do not eyeball them.
+- **Name the situation, not the subject.** "Use when a worker's log ends in a provider error" beats "workers": the subject word appears in unrelated prompts and selects nothing.
+- **A phrase is one wording, not a family.** If you keep `triggers:` for provenance, declare the wordings a real prompt used; the articles and verbs are part of the phrase.
+- **Two skills with one description theme are a coin flip.** Nothing ranks them here: the model sees both lines and chooses arbitrarily, so make each description distinct.
 
 ## Step 4: the body
 
 - **Mechanism before instruction.** One sentence on why the step exists, then the step. A rule whose reason is on the page survives contact with a case the author did not anticipate.
 - **Name the artifact, not the intention.** "Write the row into the ledger" is actionable; "record the decision" is not.
-- **Name no tool the reader cannot call.** A skill that names an unreachable tool teaches the agent to invent the missing call, which is worse than teaching nothing. The pack refuses such files by name at validation time; check before you ship.
-- **The first 300 characters decide whether the body is read.** The auto-injector carries at most 300 characters of the body in its suggestion and points at the file for the rest. Put the situation and the mechanism at the top; put provenance, history and worked examples below it.
-- **Ship a script only when the skill owns the instrument.** Core skills may carry `scripts/`; the standalone pack may not carry code at all. Logic that belongs to an extension lives in the extension, and the skill names the command.
+- **Name no tool the reader cannot call.** In this port the only tool is `terminal`; everything else is a command run through it (`$A0LITE ...`, `python3 -m braid ...`, `git`, `rg`). A skill that names a tool a0lite does not have teaches the agent to invent the missing call, which is worse than teaching nothing. No validator catches this here: the audit and the reviewer do.
+- **Lead with the situation and the mechanism.** The body is read whole once the file is opened, and the first paragraph decides whether it is followed.
+- **Ship no code in the skill.** The plugin's folders hold exactly one `SKILL.md` (`tests/test_skills.py`), so logic belongs in `braid/` and the skill names the command.
 
-## Step 5: run the gates, in this order
+## Step 5: run the gate
 
 From the repository root:
 
-1. `node packages/skills/test/skills-contract.mjs`: frontmatter, trigger count and length, phrase uniqueness, description situation, and the tool/project allowlist. It is the only gate that reads the trigger declarations the matcher will use.
-2. `node packages/skills/test/governs-declaration.mjs`: the `governs:` key, admitted and refused. Run it whenever the file declares one.
-3. The reader's own count, not a character count by eye:
+1. `python3 -m unittest discover -t . tests` - `tests/test_skills.py` reads every `SKILL.md` the way a0lite does: name and description present, name equals the folder, only `SKILL.md` in the folder.
+2. **Tamper test.** Break one field on purpose (drop the description), run the gate, read the failure by name, restore the file. A green run you have never watched fail is a claim about the gate, not about the file.
+3. **Check the catalog.** `$A0LITE info` lists the skills a0lite discovered; `$A0LITE reload` after a change.
 
-```bash
-node -e 'import("./packages/core/src/extensions/core/skills-tool/skill-triggers.ts").then(t=>{const p=process.argv[1];const e=t.readSkillTriggerEntries(p);console.log(e.length, Math.max(...e.map(x=>x.phrase.length)), e)})' packages/core/skills/<name>/SKILL.md
-```
+## Step 6: prove it is opened
 
-4. **Tamper test.** Break one field on purpose, run the gate, read the failure by name, restore the file. A green run you have never watched fail is a claim about the gate, not about the file.
-
-The contract is shared code, so its frontmatter half applies to any skill tree, including the core set. Its allowlist half is scoped to the pack that owns the table; a core skill legitimately names tools the pack cannot reach.
-
-## Step 6: prove it fires, and prove it does not over-fire
-
-Pick at least three prompts the skill must serve and at least two near-misses that share its vocabulary and must not fire; a should-not-fire prompt that is obviously unrelated tests nothing. Write the prompts down before you tune the phrases: a probe set assembled after you know what the phrases match measures nothing. Run them through the shipped matcher rather than reasoning about them. The matcher is `matchSkill` in `skills-tool/auto-inject.ts`, and it is reachable through the built tree, so run `npm run build -w packages/core` first or read a stale `dist`:
-
-```bash
-node -e 'import("./packages/core/dist/extensions/core/skills-tool/auto-inject.js").then(async a=>{const t=await import("./packages/core/dist/extensions/core/skills-tool/skill-triggers.js");const f=process.argv[1];const s={name:"<name>",description:"",filePath:f,triggers:t.readSkillTriggers(f)};const p=process.argv[2];const r=a.matchSkill(s,a.extractKeywords(p),p);console.log(JSON.stringify({score:r.score,identity:r.identity}))})' packages/core/skills/<name>/SKILL.md "<prompt text>"
-```
-
-A phrase hit alone returns `identity: true` and exemption from the qualification bar; a keyword-only match returns a smaller score with `identity: false`. Run the near-misses the same way and require zero. The score orders skills against each other, so a phrase that collides with another skill's phrase can fire and still lose the ranking; when two skills share a prompt, that is a phrase-list problem in both files rather than a scoring bug.
-
-Then measure it in production, where the interesting number is not the suggestion count but the conversion. The adoption counters give three buckets: a skill the whisper suggests and nobody opens is `needs-refresh` and the fix is usually the description, not the body; a skill with no suggestion and no load in the window is a `prune` candidate; a skill with loads is `active`. A shipped skill with no read evidence is `UNVALIDATED`, never `KEEP`, and one session with zero loads is not a trend.
+There is no matcher to probe here: "fires" means "was opened and followed". Measure it with `skill-usage` (SKILL.md reads in chat scrollback), and run the same task with and without the skill in a fresh context. Write the prompts down before you look at the results. A skill with no read evidence is `UNVALIDATED`, never `KEEP`, and one session with zero reads is not a trend.
 
 ## Retire or merge
 
-Retiring a skill takes three things, not one: `status: deprecated`, a `successor:` naming what to do instead in terms a user can act on, and a description that opens with "Deprecated:" so the file cannot be read as a live instruction. A deprecated file without a successor is a tombstone standing where the instruction used to be. The deprecation convention the instrument reads (date and reason) is meta-improvement's; the three fields above are the contract's, and the contract is what fails a release.
+a0lite reads no `status:` or `successor:` field: a deprecated file still costs a catalog line and can still be opened. Retiring a skill here means deleting the folder and recording the verdict and its reason in the audit doc (`docs/SKILLS-AUDIT-2026-12-14.md`).
 
-Merging is usually the better move. The core set's code-search is the shipped fold: `status: merged`, `successor: code-refactoring`, and a banner at the top of the body. The contract defines only the deprecated branch, so a merged file keeps its own catalog row and its own read cost; if it declares no phrase it never fires, which is the right end state for a pointer that exists so a search for the old name lands somewhere.
+Merging is usually the better move: move the surviving instruction into the successor, delete the folder, record the move. A pointer file that exists so a search for the old name lands somewhere is not worth a catalog line in this port, because nothing searches skill names.
 
 ## Match the form to the failure
 
@@ -125,12 +106,11 @@ Two corollaries hold across all four: a nuance clause ("don't X unless it matter
 
 | Symptom                            | Mechanism, and the fix                                                                                  |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Never suggested                    | fewer than two phrases, or phrases nobody types; add phrases from the failing baseline's vocabulary     |
-| Fires on unrelated prompts         | a phrase names the subject rather than the situation; subject words are in every prompt                 |
+| Never opened                       | the description names a topic instead of a situation; rewrite the description                            |
 | Read, then ignored                 | the description summarized the workflow, so the agent followed the summary; strip it to conditions      |
 | Body advice ignored under pressure | a discipline failure answered with soft guidance; switch to prohibition plus rationalizations           |
-| Same helper rewritten every run    | the skill is missing its instrument; move it into `scripts/` of the owning package and name the command |
-| Validator refuses a field          | the contract's reader is line-based and literal; match its shape rather than arguing with it            |
+| Same helper rewritten every run    | the skill is missing its instrument; move it into `braid/` and name the command                        |
+| Description cut off                | over 500 characters; the tail was silently dropped by the reader                                       |
 
 ## What this skill does not cover
 

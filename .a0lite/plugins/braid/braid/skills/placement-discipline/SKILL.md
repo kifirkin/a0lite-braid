@@ -41,13 +41,13 @@ Every impl, audit, and verify report carries a `## Placement` section with three
 - **Domain literals added to generic layers** - list them, or write "none"
 - **What remains unverified** - the honest remainder
 
-`check-result.mjs` (orchestrator scripts) enforces the section: a result with spec impl, audit, or verify whose output file lacks a `## Placement` heading fails validation, the same class as a false done. The section is the hook that makes wrong-layer fixes findable later; write it as a claim a grep can check.
+The `## Placement` section is read by the orchestrator, not by a script: this port has no report checker, so the section is the reviewer's hook, and the worker's close (`braid workers close <id> --outcome ...`) records only how it ended. Write it as a claim a grep can check, because that is all a reviewer has.
 
 ---
 
 ## The Ledger
 
-Placement leaks and their repairs go one row per instance into the project's placement ledger (append-only): date, task, layer, class, fix, status. The periodic audit (`misdirection-audit` skill) reads this ledger; recurrence of a class is the signal to promote it from "found once" to "gated".
+Placement leaks and their repairs go one row per instance into the project's placement ledger (append-only), when the project keeps one: date, task, layer, class, fix, status. Recurrence of a class is the signal to promote it from "found once" to "gated".
 
 ---
 
@@ -56,18 +56,18 @@ Placement leaks and their repairs go one row per instance into the project's pla
 Before trusting a green gate run, prove the gate can fail:
 
 1. Plant a leak: a temporary tracked file containing a known violation (a provenance token in a comment, a home path in a string).
-2. Run the strict checker: `npm run check:placement -- --strict`.
-3. Expect exit 1 with the planted hit listed by class and file.
-4. Remove the plant, re-run, expect exit 0 with the tree clean.
+2. Run the strict checker, if the project has one.
+3. Expect a non-zero exit with the planted hit listed by class and file.
+4. Remove the plant, re-run, expect a clean run.
 
-A checker that has never been seen failing may be mis-scoped, excluded, or reading the wrong tree. Tamper-test on first use of any gate, and again whenever its pattern set or exclusion list changes.
+A checker that has never been seen failing may be mis-scoped, excluded, or reading the wrong tree. Tamper-test on first use of any gate, and again whenever its pattern set or exclusion list changes. A project without a checker gets the habit applied by hand: the reviewer greps the diff for the class it claims is clean.
 
 ---
 
 ## Reviewing a Worker's Result
 
-- Run `check-result.mjs <worker-session>`: schema valid, output file exists, `## Placement` present.
-- Re-check the claims against evidence: commit exists, gates exit 0, count deltas reproduce.
+- Read the worker's report and its log: `braid workers list`, `braid workers check <id>`, then the log at `$A0LITE_HOME/braid/workers/<id>.log`.
+- Re-check the claims against evidence: the branch and commit exist, the gates it names exit 0 when re-run, count deltas reproduce.
 - Read the Placement section as a claim: does the named layer match the diff? Any domain literal added to a generic layer must be justified there, not discovered later by the audit.
 
-Cross-reference `misdirection-audit` (the periodic audit and promotion rule) and `probe-evaluation` (measuring whether a change causes a behavioral delta).
+Cross-reference `probe-evaluation` (measuring whether a change causes a behavioral delta).

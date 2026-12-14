@@ -1,6 +1,6 @@
 ---
 name: agent-testing
-description: "Run and evaluate coding agents programmatically: drive pi in RPC mode (JSON events over stdin/stdout), parse agent event streams, run multi-trial benchmarks, and verify tool execution results. Use when building a test harness for an agent, benchmarking or comparing agent configurations and models, asserting on the tool calls an agent made, or extracting structured results from agent runs."
+description: "Run and evaluate a0lite agents programmatically: drive `a0lite acp` (JSON-RPC over stdin/stdout), parse session updates, run multi-trial benchmarks, and verify tool execution results. Use when building a test harness for an agent, benchmarking or comparing agent configurations and models, asserting on the tool calls an agent made, or extracting structured results from agent runs."
 triggers:
   - "rpc mode"
   - "agent benchmark"
@@ -13,109 +13,95 @@ verdict: KEEP
 
 # Agent Testing
 
-Test agent behavior programmatically. pi runs in RPC mode as a subprocess - you send JSON events, receive structured events back.
+Test agent behavior programmatically. a0lite speaks ACP (Agent Client Protocol) on stdin and stdout: you send JSON-RPC objects, one per line, and receive replies and `session/update` notifications back. The implementation is a0lite's `acp` plugin (`a0lite/plugins/a0lite/acp/extensions/acp.py`).
 
 ---
 
-## RPC Mode
+## ACP Mode
 
 ```bash
-# Replace /path/to/your-extension with your extension path
-# Also: discover available models first with `pi --list-models`
-TEMP_PI_DIR=$(mktemp -d)
-
-PI_CODING_AGENT_DIR=$TEMP_PI_DIR pi --mode rpc --no-session \
-   --provider <provider> --model <model> \
-   -e /path/to/your-extension
+a0lite acp
 ```
 
-Key flags: `--no-extensions` for baseline · `-e <path>` for extensions · `--tools read,bash` to limit tools
-
-**Discovering models**: Run `pi --list-models 2>/dev/null | grep -v 'Warning\|INFO'` to see available providers and models in your setup. Use `--no-extensions` with built-in providers (anthropic, openai, google, openrouter) or load extensions (`-e <path>`) for custom providers.
+The process is the router: one JSON-RPC object per line on stdin and stdout. Each session is a worker process of its own, started when the session is new or resumed. In a checkout without an installed a0lite, use `python3 -m a0lite acp` with the a0lite folder on `PYTHONPATH`.
 
 ---
 
-## Event Protocol
+## Protocol
 
-Send one JSON event per line on stdin, read events from stdout.
-
-**Start agent**:
+**Handshake** (measured 2026-12-14 against a0lite 0.11.3):
 
 ```json
-{ "type": "prompt", "message": "Your task here" }
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/path/to/project","mcpServers":[]}}
 ```
 
-**Key event types**:
+`initialize` answers with `protocolVersion`, `agentCapabilities` and `agentInfo`. `session/new` answers with `sessionId` and `configOptions` (the model).
 
-| Event                      | When                  | Your Action                      |
-| -------------------------- | --------------------- | -------------------------------- |
-| `agent_start`              | Agent begins          | Log start time                   |
-| `message_end`              | Response complete     | Extract text/code                |
-| `tool_execution_start/end` | Tool runs             | Track what was called            |
-| `extension_ui_request`     | Extension needs input | Respond to every one (within 2s) |
-| `agent_end`                | Agent finishes        | Collect results                  |
+**A turn:**
 
-### Responding to `extension_ui_request`
-
-```python
-if event["type"] == "extension_ui_request":
-    resp = json.dumps({
-        "type": "extension_ui_response",
-        "id": event["id"],
-        "cancelled": True
-    }) + "\n"
-    proc.stdin.write(resp.encode())
-    proc.stdin.flush()
+```json
+{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"<id>","prompt":[{"type":"text","text":"Run echo hi."}]}}
 ```
 
----
+The reply is `{"result":{"stopReason":"end_turn"}}` (or `cancelled`). `session/cancel` interrupts; `session/set_config_option` with `configId: "model"` picks the model for the session.
+
+**Notifications** arrive as `session/update` with a `sessionUpdate` kind:
+
+| Kind | Carries |
+| --- | --- |
+| `agent_message_chunk` | streamed assistant text: `content: {type: "text", text}` |
+| `tool_call` | a tool call starting: `toolCallId`, `title`, `status: "in_progress"` |
+| `tool_call_update` | the same call ending: `status` `completed` or `failed` |
+
+Measured with a stub model that asked for `terminal echo hi`: `tool_call {"toolCallId":"1","title":"echo hi","status":"in_progress"}`, then `tool_call_update {"status":"completed"}`, then `agent_message_chunk`. The `title` is the assertion surface for "did the agent run the command".
+
 
 ## Python Harness
 
-```python
-import subprocess, json, select, time, os, tempfile
+Verified shape (handshake and one prompt):
 
-# Isolated agent dir keeps settings and sessions out of the default location
-temp_dir = tempfile.mkdtemp()
+```python
+import subprocess, json, select, os, tempfile
+
+# Isolated home keeps settings and chats out of the default location
+home = tempfile.mkdtemp()
 
 proc = subprocess.Popen(
-    ["pi", "--mode", "rpc", "--no-session",
-     "--provider", PROVIDER, "--model", MODEL,  # see `pi --list-models`
-     "-e", "/path/to/your-extension"],  # set to your extension path
+    ["a0lite", "acp"],  # or [sys.executable, "-m", "a0lite", "acp"] with the checkout on PYTHONPATH
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    env={**os.environ, "PI_CODING_AGENT_DIR": temp_dir},
+    text=True,
+    env={**os.environ, "A0LITE_HOME": home},
 )
 
-proc.stdin.write(json.dumps({"type": "prompt", "message": "task"}).encode() + b"\n")
-proc.stdin.flush()
+def send(message):
+    proc.stdin.write(json.dumps(message) + "\n"); proc.stdin.flush()
 
-while True:
-    ready, _, _ = select.select([proc.stdout], [], [], 2.0)
+def read(timeout=60):
+    ready, _, _ = select.select([proc.stdout], [], [], timeout)
     if not ready:
-        if proc.poll() is not None: break
-        continue
-    line = proc.stdout.readline()
-    if not line: break
-    event = json.loads(line.decode().strip())
+        raise TimeoutError("no line from a0lite acp")
+    return json.loads(proc.stdout.readline())
 
-    if event["type"] == "extension_ui_request":
-        proc.stdin.write(json.dumps({
-            "type": "extension_ui_response", "id": event["id"], "cancelled": True
-        }).encode() + b"\n")
-        proc.stdin.flush()
+def request(id, method, params=None):
+    send({"jsonrpc": "2.0", "id": id, "method": method, "params": params or {}})
+    events = []
+    while True:
+        message = read()
+        if message.get("id") == id:
+            return message, events
+        events.append(message)
 
-    if event["type"] == "message_end":
-        msg = event.get("message", {})
-        if msg.get("role") == "assistant":
-            for block in msg.get("content", []):
-                if block.get("type") == "text":
-                    result = block["text"]
+request(1, "initialize")
+opened, _ = request(2, "session/new", {"cwd": os.getcwd(), "mcpServers": []})
+reply, events = request(3, "session/prompt", {
+    "sessionId": opened["result"]["sessionId"],
+    "prompt": [{"type": "text", "text": "task"}],
+})
 
-    if event["type"] == "agent_end":
-        break
-
-proc.kill(); proc.wait()
+proc.stdin.close(); proc.wait(timeout=30)
 ```
+
 
 ---
 
@@ -161,58 +147,44 @@ finally:
 
 ## Benchmark Template
 
-````python
-import subprocess, json, os, select, re, time
+Two arms, one difference: in this port the configuration is usually the plugin (a cwd with `.a0lite/plugins/braid`) versus a bare cwd, or two prompts. Reuse the `request` helper above.
 
-MODEL = "<model>"  # see `pi --list-models`
-PROVIDER = "<provider>"
+````python
+import subprocess, json, os, tempfile
 
 CONFIGS = [
-    {"name": "baseline", "args": ["--no-extensions", "--tools", "read,bash,edit,write"]},
-    {"name": "with-extensions", "args": ["-e", "/path/to/your-extension"]},  # set to your extension path
+    {"name": "with-braid", "cwd": "/path/to/braid-a0lite"},
+    {"name": "baseline",   "cwd": "/path/to/empty-project"},
 ]
+PROMPT = "..."
 
-def run_pi(args, prompt, timeout=90):
-    cmd = ["pi", "--mode", "rpc", "--no-session",
-           "--provider", PROVIDER, "--model", MODEL] + args
-    # Isolated agent dir keeps settings and sessions out of the default location
-    temp_dir = tempfile.mkdtemp()
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE,
-                            env={**os.environ, "PI_CODING_AGENT_DIR": temp_dir})
-    proc.stdin.write(json.dumps({"type": "prompt", "message": prompt}).encode() + b"\n")
-    proc.stdin.flush()
+def run(config, timeout=90):
+    home = tempfile.mkdtemp()
+    env = {**os.environ, "A0LITE_HOME": home}
+    env.pop("A0LITE_SESSION", None)  # never join the session that started the trial
+    proc = subprocess.Popen(["a0lite", "acp"], cwd=config["cwd"], env=env, text=True,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    # ... the send/read/request helpers above, bound to this proc ...
+    try:
+        request(1, "initialize")
+        opened, _ = request(2, "session/new", {"cwd": config["cwd"], "mcpServers": []})
+        reply, events = request(3, "session/prompt", {
+            "sessionId": opened["result"]["sessionId"],
+            "prompt": [{"type": "text", "text": PROMPT}],
+        })
+        return {"config": config["name"], "stop": reply["result"]["stopReason"], "events": events}
+    finally:
+        proc.stdin.close(); proc.wait(timeout=30)
 
-    result = None
-    start = time.time()
-    while time.time() - start < timeout:
-        ready, _, _ = select.select([proc.stdout], [], [], 2.0)
-        if not ready:
-            if proc.poll() is not None: break
-            continue
-        line = proc.stdout.readline()
-        if not line: break
-        try:
-            event = json.loads(line.decode().strip())
-            if event["type"] == "extension_ui_request":
-                proc.stdin.write(json.dumps({
-                    "type": "extension_ui_response", "id": event["id"], "cancelled": True
-                }).encode() + b"\n")
-                proc.stdin.flush()
-            if event["type"] == "message_end":
-                for block in event.get("message", {}).get("content", []):
-                    if block.get("type") == "text" and "```" in block.get("text", ""):
-                        result = block["text"]
-            if event["type"] == "agent_end": break
-        except: pass
-
-    proc.kill(); proc.wait()
-    return result
-
-def extract_code(text):
-    if not text: return None
-    match = re.search(r'```(?:javascript|js)\n(.*?)```', text, re.DOTALL)
-    return match.group(1).strip() if match else None
+for config in CONFIGS:
+    for trial in range(5):
+        print(run(config))
 ````
+
+- Same model, same prompt, same timeout per arm; record the resolved model per run.
+- Worst-case timeout is the whole trial: `select` with a deadline, then kill.
+- A run that errors is a data point (score it as a failure), not a rerun.
+- Small N proves little: see `probe-evaluation` for the decision rule, control-arm sanity and statistics.
+- For trials that outlive one turn, run them as a background terminal in the `terminal` tool and read the output when a0lite reports it ended.
 
 For subprocess persistence and monitoring across trials, delegate to **process-control** for tmux patterns.

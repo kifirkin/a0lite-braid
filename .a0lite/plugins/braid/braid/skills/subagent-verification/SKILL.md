@@ -38,70 +38,44 @@ Isolation prevents:
 
 ## Quick Spawn
 
-Spawn the verifier with pi's native tooling - no bundled scripts needed:
+Spawn the verifier as a worker - the terminal is the only tool here:
+
+```bash
+python3 -m braid workers start v1 --brief /abs/verify-v1.md --cwd /abs/wt-w1
+```
+
+The brief is the whole context, so it carries the gates and the report format:
 
 ```
-# Via orchestrate (recommended for shared git trees):
-orchestrate action=spawn-worker workerId=v1 slug=verify-gates files=[]
-then prompt: "Run the full CI check: typecheck, build, and test. Report each step's result."
-
-# Via herdr (own pane/workspace):
-herdr action=run pane=<worker> command="pi --mode json 'Run the full CI check: typecheck, build, and test. Report each step's result.' 2>/dev/null"
+Run the full check in /abs/wt-w1 on branch <branch>: the unit tests, the byte-compile check,
+and `git diff --stat <base>..HEAD`. Report each step as PASS or FAIL with its exit code and
+the failing lines. Do not fix anything; a failure is the answer.
 ```
 
 ## Verification Script
 
-For a repeatable verification gate, create a project-level script named `verify-local.mjs` under your project's `scripts/` directory:
+For a repeatable verification gate, keep the checks in one script under the project's `scripts/` directory, so the verifier and the orchestrator run the same thing:
 
-```js
-#!/usr/bin/env node
-/**
- * Local verification gate: runs the same checks as CI but against local
- * changes. Exit code 0 = all gates pass.
- */
-import { spawnSync } from "node:child_process";
-
-const gates = [
-  { name: "Type check", cmd: "npx", args: ["tsc", "--noEmit"] },
-  { name: "Check docs", cmd: "node", args: ["scripts/check-doc-status.mjs"] },
-  { name: "Check deps", cmd: "node", args: ["scripts/check-deps.mjs"] },
-  { name: "Build", cmd: "npm", args: ["run", "build"] },
-  { name: "Test", cmd: "npm", args: ["test"] },
-];
-
-let passed = 0;
-let failed = 0;
-
-for (const gate of gates) {
-  process.stdout.write(`${gate.name}... `);
-  const result = spawnSync(gate.cmd, gate.args, {
-    cwd: process.cwd(),
-    timeout: 120_000,
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (result.status === 0) {
-    console.log("PASS");
-    passed++;
-  } else {
-    console.log("FAIL");
-    console.log(result.stdout.slice(0, 500));
-    console.error(result.stderr.slice(0, 500));
-    failed++;
-  }
-}
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+```sh
+#!/bin/sh
+# verify-local.sh: the same checks as CI, against local changes. Exit 0 only when all pass.
+set -u
+failed=0
+run() { echo "== $*"; "$@" || failed=1; }
+run python3 -m unittest discover -t . tests
+run python3 -m compileall -q braid .a0lite/plugins/braid/braid
+[ "$failed" -eq 0 ] && echo "all gates pass" || echo "gates failed"
+exit "$failed"
 ```
+
+The script is a claim like any other: watch it fail once before you trust it green.
 
 ## CI Integration
 
-The verification gate mirrors the CI pipeline defined in `.github/workflows/ci.yml`.
-Run the verify script locally before pushing:
+If the project defines a CI pipeline, the verification gate mirrors it. Run the script locally before pushing:
 
 ```bash
-node scripts/verify-local.mjs
+sh scripts/verify-local.sh
 # If all pass: git push
 # If any fail: fix and re-run
 ```
@@ -113,9 +87,8 @@ When a gate fails in the subagent:
 | Symptom                                   | Likely Cause                                    | Fix                                                                          |
 | ----------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
 | Type error in a file you didn't edit      | Pre-existing issue; verify it's not your change | `git stash` and re-run to compare                                            |
-| Test fails in subagent but passes locally | Context pollution in your session               | `git stash` and run `npm test` from clean state                              |
+| Test fails in subagent but passes locally | Environment difference                 | Compare `A0LITE_HOME`, Python version and installed packages                  |
 | Build fails after your edit               | Missing dependency or broken import             | Check the error message for the exact file                                   |
-| `pi-braid-lib` not found                  | `npm install --ignore-scripts` was used         | Run `npm install` (without `--ignore-scripts`) or `npm install pi-braid-lib` |
 
 ## Merge Gate
 
