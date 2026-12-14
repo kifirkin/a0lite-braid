@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-# braid CLI launcher: python3 -m braid from the repo that carries this package
-exec python3 -m braid "$@"
+# braid CLI launcher: bin/braid.py, which finds the package from its own location, from any directory
+exec python3 "$(dirname "$0")/braid.py" "$@"

@@ -22,7 +22,9 @@ def _groups():
             yield name, module
 
 
-def main(argv):
+def main(argv=None):
+    """Run one command; argv defaults to this process's, so `braid = braid.cli:main` is a console script."""
+    argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(prog="braid", description="braid for a0lite")
     parser.add_argument("--home", help="override A0LITE_HOME for the braid state")
     sub = parser.add_subparsers(dest="group")

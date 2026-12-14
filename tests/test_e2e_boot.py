@@ -131,6 +131,10 @@ class BootSmokeTest(unittest.TestCase):
         prompt = system["content"]
         self.assertIn("<braid>", prompt)
         self.assertIn("You are braid", prompt)
+        # The identity section names the launcher, not its placeholder; AGENTS.md may still quote the token.
+        section = prompt.split("<braid>", 1)[1].split("</braid>", 1)[0]
+        self.assertIn(str(ROOT / "bin" / "braid.py"), section)
+        self.assertNotIn("{braid}", section)
 
         # The catalog lists every skill the plugin brings, by its folder's path.
         brought = {path.parent.name for path in (PLUGIN / "skills").glob("*/SKILL.md")}
