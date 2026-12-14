@@ -17,7 +17,7 @@ Entry points:
 | `braid/` | The Python package: `cli.py` (the one entry point), `__main__.py`, `__init__.py` (`__version__`) |
 | `.a0lite/plugins/braid/braid/` | The a0lite plugin: `plugin.json`, `extensions/` (hooks into a0lite), `prompts/` (prompt fragments) |
 | `tests/` | Standard library `unittest` tests of the CLI and the plugin files |
-| `docs/` | `DESIGN.md`, the design this repository builds from, and this DOX rail |
+| `docs/` | `DESIGN.md`, the design this repository builds from |
 | `bin/braid` | Shell launcher for `python3 -m braid` |
 
 ## Local Contracts
@@ -40,4 +40,4 @@ Entry points:
 
 ## Child DOX Index
 
-None yet. Deeper documentation: [DESIGN.md](DESIGN.md) for the design, [../README.md](../README.md) for running it.
+None yet. Deeper documentation: [docs/DESIGN.md](docs/DESIGN.md) for the design, [README.md](README.md) for running it.
