@@ -3,7 +3,7 @@
 The braid agent on a0lite: memory, journal, scratchpad, workers and skills as an a0lite plugin, plus
 the `braid` CLI the agent calls through its terminal.
 
-Design: docs/DESIGN.md. Boot smoke: docs/SMOKE-2026-12-14.md.
+Design: docs/DESIGN.md. Boot smoke: docs/SMOKE-2026-12-14.md. Prompt size: docs/PROMPT-SIZE.md.
 
 ## Quickstart
 
@@ -54,8 +54,10 @@ python3 -m unittest discover -t . tests
 
 `tests/test_e2e_boot.py` boots the real a0lite against a stub model and checks the braid prompt, the
 skills catalog and the tools list; `tests/test_e2e_install.py` does the same from a project that is
-not this repository, after `scripts/install.py`. Both need an a0lite checkout at
-`~/projects/agents/a0lite` (or `A0LITE_CHECKOUT`) and skip without one.
+not this repository, after `scripts/install.py`; `tests/test_e2e_prompt_size.py` measures what that
+boot request costs by region, against its budget, and is the instrument behind docs/PROMPT-SIZE.md.
+The e2e tests need an a0lite checkout at `~/projects/agents/a0lite` (or `A0LITE_CHECKOUT`) and skip
+without one.
 
 ## Layout
 
@@ -68,4 +70,4 @@ not this repository, after `scripts/install.py`. Both need an a0lite checkout at
 | `scripts/install.py` | Links the plugin into a0lite's global config root, for every project |
 | `pyproject.toml` | Package metadata and the `braid` console script (`pip install -e .`) |
 | `tests/` | `unittest` tests of the CLI, the plugin and the boot |
-| `docs/` | `DESIGN.md` and the boot smoke record |
+| `docs/` | `DESIGN.md`, `PROMPT-SIZE.md` and the dated records |

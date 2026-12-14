@@ -18,7 +18,7 @@ Entry points:
 | `braid/` | The Python package: `cli.py` (the one entry point), the group modules a subcommand each (`memory.py`, `journal.py`, `scratchpad.py`), `__main__.py`, `__init__.py` (`__version__`) |
 | `.a0lite/plugins/braid/braid/` | The a0lite plugin: `plugin.json`, `extensions/` (hooks into a0lite), `prompts/` (prompt fragments) |
 | `tests/` | Standard library `unittest` tests of the CLI and the plugin files |
-| `docs/` | `DESIGN.md`, the design this repository builds from |
+| `docs/` | `DESIGN.md`, the design this repository builds from; `PROMPT-SIZE.md`, the boot prompt's size by region; dated smoke and audit records |
 | `bin/braid.py` | The launcher: `python3 bin/braid.py <group> ...` from any directory; `bin/braid` wraps it |
 | `scripts/install.py` | The installer: one symlink from a0lite's global config root to this plugin |
 | `pyproject.toml` | The installable package: `pip install -e .` puts `braid` on PATH |
