@@ -9,7 +9,7 @@ import argparse
 import importlib
 import sys
 
-GROUPS = ("memory", "journal", "scratchpad", "workers")
+GROUPS = ("memory", "journal", "scratchpad", "workers", "worktrees")
 
 
 def _groups():

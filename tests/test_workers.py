@@ -27,6 +27,7 @@ FAKE = """#!/bin/sh
   printf 'brief=%s\\n' "$BRAID_WORKER_BRIEF"
   printf 'session=%s\\n' "$A0LITE_SESSION"
   printf 'arg=%s\\n' "$@"
+  printf 'cwd=%s\\n' "$(pwd)"
 } > "$FAKE_RECORD"
 sleep "${FAKE_SLEEP:-5}"
 """
@@ -145,6 +146,81 @@ class WorkerTests(unittest.TestCase):
         done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.tmp / "none"))
         self.assertEqual(done.returncode, 1)
         self.assertIn("No directory", done.stderr)
+
+    def repository(self) -> Path:
+        """A real git repository to add a worktree to: the project directory, with one commit."""
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.project, check=True)
+        (self.project / "a.txt").write_text("one\n", encoding="utf-8")
+        subprocess.run(["git", "add", "a.txt"], cwd=self.project, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init"],
+            cwd=self.project,
+            check=True,
+        )
+        return self.project
+
+    def test_start_in_a_worktree_records_the_tree(self):
+        repo = self.repository()
+        tree = self.tmp / "wt"
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--worktree", str(tree), "--repo", str(repo))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        entry = self.registry()["w1"]
+        self.assertEqual(set(entry), FIELDS)
+        self.assertEqual(entry["cwd"], str(tree.resolve()))
+        self.assertEqual(entry["branch"], "worker/w1/wt")
+        head = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=tree, capture_output=True, text=True)
+        self.assertEqual(head.stdout.strip(), "worker/w1/wt")
+
+        def recorded():
+            return self.record.read_text(encoding="utf-8") if self.record.is_file() else ""
+
+        self.assertIn(f"cwd={tree.resolve()}", self.wait_for(recorded))
+
+    def test_start_in_a_worktree_takes_the_branch(self):
+        repo = self.repository()
+        done = self.braid(
+            "workers", "start", "w1", "--brief", str(self.brief), "--worktree", str(self.tmp / "wt"), "--branch", "worker/w1/mine", "--repo", str(repo)
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.registry()["w1"]["branch"], "worker/w1/mine")
+
+    def test_start_refuses_cwd_with_worktree(self):
+        repo = self.repository()
+        done = self.braid(
+            "workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(repo), "--worktree", str(self.tmp / "wt"), "--repo", str(repo)
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("not both", done.stderr)
+
+    def test_start_refuses_neither_cwd_nor_worktree(self):
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("--worktree", done.stderr)
+
+    def test_start_refuses_base_without_worktree(self):
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.project), "--base", "main")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("belong with --worktree", done.stderr)
+
+    def test_start_worktree_needs_a_repository(self):
+        done = self.braid(
+            "workers", "start", "w1", "--brief", str(self.brief), "--worktree", str(self.tmp / "wt"), "--repo", str(self.tmp)
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("No git repository", done.stderr)
+
+    def test_start_removes_the_worktree_when_the_launch_fails(self):
+        repo = self.repository()
+        env = dict(self.env, A0LITE_BIN=str(self.tmp / "missing"))
+        tree = self.tmp / "wt"
+        done = self.braid(
+            "workers", "start", "w1", "--brief", str(self.brief), "--worktree", str(tree), "--repo", str(repo), env=env
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertFalse(tree.exists())
+        listed = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout
+        self.assertNotIn(f"worktree {tree}", listed)
+        self.assertFalse((self.home / "braid" / "workers.json").exists())
 
     def test_start_reuses_an_id_that_ended(self):
         fast = dict(self.env, FAKE_SLEEP="0.1")
