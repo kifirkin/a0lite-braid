@@ -1,0 +1,227 @@
+"""Contract tests for the worker registry and the a0lite launch of a worker.
+
+The CLI runs as the command does, in a process of its own, so a worker is a real detached child:
+it outlives the command that started it and is reaped by init, as in a session.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from braid import launch
+
+ROOT = Path(__file__).resolve().parent.parent
+FIELDS = {"id", "pid", "cwd", "branch", "brief", "output", "startedAt", "status", "closedAt"}
+
+# What A0LITE_BIN is in the tests: a stand-in that records how it was called and then stays up.
+FAKE = """#!/bin/sh
+{
+  printf 'worker=%s\\n' "$BRAID_WORKER"
+  printf 'brief=%s\\n' "$BRAID_WORKER_BRIEF"
+  printf 'session=%s\\n' "$A0LITE_SESSION"
+  printf 'arg=%s\\n' "$@"
+} > "$FAKE_RECORD"
+sleep "${FAKE_SLEEP:-5}"
+"""
+
+
+class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.mkdtemp(prefix="braid-workers-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.tmp = Path(folder)
+        self.home = self.tmp / "home"
+        self.project = self.tmp / "project"
+        self.home.mkdir()
+        self.project.mkdir()
+        self.brief = self.tmp / "brief.md"
+        self.brief.write_text("# Brief\nDo the thing.\n", encoding="utf-8")
+        self.record = self.tmp / "record.txt"
+        self.binary = self.tmp / "fake-a0lite"
+        self.binary.write_text(FAKE, encoding="utf-8")
+        self.binary.chmod(0o755)
+        self.env = os.environ | {
+            "A0LITE_HOME": str(self.home),
+            "A0LITE_BIN": str(self.binary),
+            "A0LITE_SESSION": "the-session-that-started-it",
+            "FAKE_RECORD": str(self.record),
+            "FAKE_SLEEP": "5",
+        }
+
+    def tearDown(self):
+        """End workers a test left running, as a session would."""
+        path = self.home / "braid" / "workers.json"
+        try:
+            workers = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        for id, worker in workers.items():
+            if not worker.get("closedAt"):
+                self.braid("workers", "close", id)
+
+    def braid(self, *args, env=None):
+        return subprocess.run([sys.executable, "-m", "braid", *args], cwd=ROOT, env=env or self.env, capture_output=True, text=True, timeout=60)
+
+    def start(self, *args):
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.project), *args)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done
+
+    def registry(self) -> dict:
+        return json.loads((self.home / "braid" / "workers.json").read_text(encoding="utf-8"))
+
+    def wait_for(self, check, timeout=10.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if result := check():
+                return result
+            time.sleep(0.05)
+        self.fail("the worker did not get there in time")
+
+    def test_start_records_a_worker(self):
+        self.start("--branch", "feature")
+        entry = self.registry()["w1"]
+        self.assertEqual(set(entry), FIELDS)
+        self.assertGreater(entry["pid"], 0)
+        self.assertEqual(entry["cwd"], str(self.project.resolve()))
+        self.assertEqual(entry["brief"], str(self.brief.resolve()))
+        self.assertEqual(entry["branch"], "feature")
+        self.assertEqual(entry["status"], "running")
+        self.assertIsNone(entry["closedAt"])
+        self.assertTrue(entry["startedAt"])
+        self.assertTrue(Path(entry["output"]).is_file())
+
+    def test_the_brief_reaches_the_worker(self):
+        self.start()
+
+        def recorded():
+            return self.record.read_text(encoding="utf-8") if self.record.is_file() else ""
+
+        text = self.wait_for(recorded)
+        self.assertIn("worker=w1", text)
+        self.assertIn(f"brief={self.brief.resolve()}", text)
+        self.assertIn("Do the thing.", text)
+        self.assertIn("arg=--isolated", text)
+        self.assertIn("arg=message", text)
+        self.assertIn("session=\n", text)  # the session that started it is not handed down
+
+    def test_check_and_list_read_the_process(self):
+        self.start()
+        checked = self.braid("workers", "check", "w1")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertIn("w1 running", checked.stdout)
+        listed = self.braid("workers", "list")
+        self.assertIn("w1 running", listed.stdout)
+
+    def test_close_ends_the_worker_and_records_it(self):
+        self.start()
+        pid = self.registry()["w1"]["pid"]
+        done = self.braid("workers", "close", "w1", "--outcome", "completed")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        entry = self.registry()["w1"]
+        self.assertEqual(entry["status"], "completed")
+        self.assertTrue(entry["closedAt"])
+        self.assertFalse(worker_alive(pid))
+
+    def test_start_refuses_an_id_that_runs(self):
+        self.start()
+        again = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.project))
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("runs already", again.stderr)
+
+    def test_start_refuses_a_missing_brief(self):
+        done = self.braid("workers", "start", "w1", "--brief", str(self.tmp / "none.md"), "--cwd", str(self.project))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("No brief", done.stderr)
+
+    def test_start_refuses_a_missing_directory(self):
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.tmp / "none"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("No directory", done.stderr)
+
+    def test_start_reuses_an_id_that_ended(self):
+        fast = dict(self.env, FAKE_SLEEP="0.1")
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.project), env=fast)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        pid = self.registry()["w1"]["pid"]
+        self.wait_for(lambda: not worker_alive(pid))
+        self.start()  # the old worker is gone: the id may be used again
+        self.assertNotEqual(self.registry()["w1"]["pid"], pid)
+
+    def test_close_refuses_a_closed_worker(self):
+        self.start()
+        self.assertEqual(self.braid("workers", "close", "w1").returncode, 0)
+        again = self.braid("workers", "close", "w1")
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("already closed", again.stderr)
+
+    def test_close_refuses_an_unknown_worker(self):
+        done = self.braid("workers", "close", "ghost")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("No worker ghost", done.stderr)
+
+    def test_list_refuses_a_broken_registry(self):
+        path = self.home / "braid" / "workers.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("{not json", encoding="utf-8")
+        done = self.braid("workers", "list")
+        self.assertEqual(done.returncode, 1)
+
+    def test_json_output(self):
+        self.start()
+        listed = self.braid("--json", "workers", "list")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        entry = json.loads(listed.stdout)["w1"]
+        self.assertEqual(entry["id"], "w1")
+        self.assertTrue(entry["alive"])
+
+    def test_home_option_names_the_state(self):
+        env = dict(self.env)
+        env.pop("A0LITE_HOME")
+        self.start()  # through A0LITE_HOME
+        listed = self.braid("--home", str(self.home), "workers", "list", env=env)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("w1", listed.stdout)
+
+
+def worker_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class LaunchTests(unittest.TestCase):
+    def test_binary_is_a0lite_bin_when_set(self):
+        with mock.patch.dict(os.environ, {"A0LITE_BIN": "python3 -m a0lite"}):
+            self.assertEqual(launch.binary(), ["python3", "-m", "a0lite"])
+
+    def test_binary_defaults_to_this_python(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(launch.binary(), [sys.executable, "-m", "a0lite"])
+
+    def test_environment_has_its_home_and_no_session(self):
+        with mock.patch.dict(os.environ, {"A0LITE_SESSION": "abc", "A0LITE_HOME": "/elsewhere"}, clear=True):
+            env = launch.environment(Path("/home/x"))
+        self.assertEqual(env["A0LITE_HOME"], "/home/x")
+        self.assertNotIn("A0LITE_SESSION", env)
+
+    def test_environment_takes_extra_values(self):
+        env = launch.environment(Path("/home/x"), {"BRAID_WORKER": "w1"})
+        self.assertEqual(env["BRAID_WORKER"], "w1")
+
+    def test_command_runs_one_isolated_message(self):
+        with mock.patch.dict(os.environ, {"A0LITE_BIN": "a0lite"}):
+            self.assertEqual(launch.command("do it"), ["a0lite", "--isolated", "message", "do it"])
+
+
+if __name__ == "__main__":
+    unittest.main()
