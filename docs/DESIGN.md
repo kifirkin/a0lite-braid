@@ -60,6 +60,7 @@ braid/                          the Python package (CLI + stores), importable by
   memory.py  journal.py  scratchpad.py  workers.py  worktrees.py  cli.py
 bin/braid.py                    the launcher: python3 bin/braid.py <group> ... from any directory
 bin/braid                       shell wrapper for bin/braid.py
+scripts/install.py              links the plugin into a0lite's global config root, so every project loads it
 pyproject.toml                  the package and its `braid` console script (pip install -e .)
 tests/                          python3 -m unittest discover
 ```

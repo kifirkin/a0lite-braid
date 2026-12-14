@@ -10,6 +10,7 @@ Entry points:
 
 - `braid <group> <verb> ...` once installed, or `python3 bin/braid.py <group> <verb> ...` without an install, from any directory - the CLI; `braid/cli.py` dispatches to one module per group.
 - `.a0lite/plugins/braid/braid/plugin.json` - the plugin a0lite discovers in this project's `.a0lite` root.
+- `python3 scripts/install.py` - links the plugin into a0lite's global config root, so it loads in every project.
 - `python3 -m unittest discover -t . tests` - the tests.
 
 | Path | Owns |
@@ -19,6 +20,7 @@ Entry points:
 | `tests/` | Standard library `unittest` tests of the CLI and the plugin files |
 | `docs/` | `DESIGN.md`, the design this repository builds from |
 | `bin/braid.py` | The launcher: `python3 bin/braid.py <group> ...` from any directory; `bin/braid` wraps it |
+| `scripts/install.py` | The installer: one symlink from a0lite's global config root to this plugin |
 | `pyproject.toml` | The installable package: `pip install -e .` puts `braid` on PATH |
 
 ## Local Contracts
@@ -29,6 +31,7 @@ Entry points:
 - `extensions/scratchpad.py` adds the pad, `$A0LITE_HOME/braid/scratchpad.json`, to the same sections under the name `scratchpad` when it is not empty; `braid/scratchpad.py` is the CLI that writes it.
 - `extensions/memory.py` adds the heuristics from `$A0LITE_HOME/braid/memory/entries.jsonl` to the same sections under the name `memory`: highest importance first, at most five, at most 1200 characters; `braid/memory.py` is the CLI that writes the store.
 - State is JSON and JSONL under `A0LITE_HOME/braid`; the CLI is how the agent touches it.
+- `scripts/install.py` reads `A0LITE_HOME` as a0lite does (default `~/.a0lite`) and links the plugin to `$A0LITE_HOME/config/.a0lite/plugins/braid/braid`, the global config root that applies to every directory. It is idempotent and refuses to replace a path it did not create.
 - The CLI prints JSON (one line) or plain text: exit 0 for success, 1 for a refusal with a reason, 2 for usage.
 
 ## Work Guidance
@@ -40,6 +43,7 @@ Entry points:
 
 - `python3 -m unittest discover -t . tests`, from the repository root.
 - The plugin loads in a0lite: from a trusted worktree with an isolated `A0LITE_HOME` under `tmp/`, `plugins list` shows `braid/braid on`, and the `braid` section of `agent.sections()` is `prompts/braid.md` with the CLI invocation in place of `{braid}`.
+- It loads in a project that is not this repository: after `scripts/install.py` into a temporary `A0LITE_HOME`, a boot from an unrelated folder carries the braid section and the plugin's skills (`tests/test_e2e_install.py`).
 
 ## Child DOX Index
 
