@@ -13,6 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from braid import store
+
 TYPES = ("semantic", "episodic", "heuristic")
 HELP = "what the agent keeps across sessions: add, search, list, forget"
 
@@ -62,9 +64,10 @@ def add(args, as_json: bool) -> None:
         "created": _stamp(),
     }
     path = _store(args)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as file:
-        file.write(_record(entry) + "\n")
+    with store.locked(store.home(args)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as file:
+            file.write(_record(entry) + "\n")
     print(_record(entry) if as_json else _show(entry))
 
 
@@ -93,11 +96,12 @@ def listing(args, as_json: bool) -> None:
 def forget(args, as_json: bool) -> None:
     """Remove one entry by id."""
     path = _store(args)
-    found = _load(path)
-    kept = [entry for entry in found if entry["id"] != args.id]
-    if len(kept) == len(found):
-        raise ValueError(f"no memory with id {args.id!r}")
-    _save(path, kept)
+    with store.locked(store.home(args)):
+        found = _load(path)
+        kept = [entry for entry in found if entry["id"] != args.id]
+        if len(kept) == len(found):
+            raise ValueError(f"no memory with id {args.id!r}")
+        _save(path, kept)
     print(_record({"id": args.id, "forgotten": True}) if as_json else f"forgot {args.id}")
 
 
@@ -105,9 +109,8 @@ VERBS = {"add": add, "search": search, "list": listing, "forget": forget}
 
 
 def _store(args) -> Path:
-    """The one memory file: A0LITE_HOME/braid/memory/entries.jsonl, the home as core.paths resolves it."""
-    home = Path(getattr(args, "home", None) or os.environ.get("A0LITE_HOME") or Path.home() / ".a0lite")
-    return home / "braid" / "memory" / "entries.jsonl"
+    """The one memory file: <home>/braid/memory/entries.jsonl, the home as store.home resolves it."""
+    return store.home(args) / "braid" / "memory" / "entries.jsonl"
 
 
 def _load(path: Path) -> list[dict]:

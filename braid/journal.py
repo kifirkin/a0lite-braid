@@ -13,6 +13,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from braid import store
+
 HELP = "entries with a timestamp and an id: add (default), list, search, show, rm"
 VERBS = ("add", "list", "search", "show", "rm")
 
@@ -29,9 +31,11 @@ def add_arguments(sub) -> None:
 def run(args) -> int:
     words = list(args.words)
     verb, rest = (words[0], words[1:]) if words and words[0] in VERBS else ("add", words)
-    root = _root(args)
+    home = _home(args)
+    root = _root(home)
     if verb == "add":
-        entry = _add(root, _text(rest, "text"), args.tag)
+        with store.locked(home):
+            entry = _add(root, _text(rest, "text"), args.tag)
         data, lines = {"ok": True, "entry": entry}, [_line(entry)]
     elif verb == "list":
         if rest:
@@ -49,8 +53,9 @@ def run(args) -> int:
         entry = _find(root, _one(rest))[2]
         data, lines = {"ok": True, "entry": entry}, [_line(entry)]
     else:  # rm
-        file, index, entry = _find(root, _one(rest))
-        _remove(file, index)
+        with store.locked(home):  # find and remove under one lock: the line index must not shift between them
+            file, index, entry = _find(root, _one(rest))
+            _remove(file, index)
         data, lines = {"ok": True, "removed": entry}, [_line(entry)]
     _print(args, data, lines)
     return 0
@@ -126,10 +131,15 @@ def _remove(file: Path, index: int) -> None:
     os.replace(temporary, file)
 
 
-def _root(args) -> Path:
-    """A0LITE_HOME/braid/journal, with --home naming another home and core.paths resolving the default."""
+def _home(args) -> Path:
+    """The a0lite home: --home names another home, else core.paths resolves the default."""
     home = getattr(args, "home", None)
-    return (Path(home) if home else _paths_home()) / "braid" / "journal"
+    return Path(home) if home else _paths_home()
+
+
+def _root(home: Path) -> Path:
+    """The journal directory under one a0lite home."""
+    return home / "braid" / "journal"
 
 
 def _paths_home() -> Path:

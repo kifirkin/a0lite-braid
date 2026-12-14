@@ -13,6 +13,8 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from braid import store
+
 HELP = "the state of the task: get, set, add"
 VERBS = ("get", "set", "add")
 
@@ -39,7 +41,9 @@ def get(args, as_json: bool) -> None:
 
 def set_text(args, as_json: bool) -> None:
     """Replace the pad's text; no words clears it."""
-    _print(_save(_store(args), _joined(args.words)), as_json)
+    with store.locked(store.home(args)):
+        pad = _save(_store(args), _joined(args.words))
+    _print(pad, as_json)
 
 
 def add_text(args, as_json: bool) -> None:
@@ -48,17 +52,18 @@ def add_text(args, as_json: bool) -> None:
     if not text:
         raise ValueError("the text to add is empty")
     path = _store(args)
-    old = _load(path)["text"]
-    _print(_save(path, f"{old}\n{text}" if old else text), as_json)
+    with store.locked(store.home(args)):
+        old = _load(path)["text"]
+        pad = _save(path, f"{old}\n{text}" if old else text)
+    _print(pad, as_json)
 
 
 VERBS = {"get": get, "set": set_text, "add": add_text}
 
 
 def _store(args) -> Path:
-    """The one pad file: A0LITE_HOME/braid/scratchpad.json, with --home naming another home."""
-    home = Path(getattr(args, "home", None) or os.environ.get("A0LITE_HOME") or Path.home() / ".a0lite")
-    return home / "braid" / "scratchpad.json"
+    """The one pad file: <home>/braid/scratchpad.json, with --home naming another home."""
+    return store.home(args) / "braid" / "scratchpad.json"
 
 
 def _load(path: Path) -> dict:

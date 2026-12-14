@@ -41,7 +41,9 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
 4. Every extensible hook is used, never the core rewritten: `extensions/*.py` files register
    only in decorators at import and do nothing else at import.
 5. State is JSON/JSONL files under `A0LITE_HOME/braid/`, human-readable, append-only where it
-   records history.
+   records history. Every write takes braid's one advisory lock (`braid/store.py`: `fcntl.flock`
+   on `$A0LITE_HOME/braid/.lock`), so a session and its workers never lose each other's entries;
+   reads take no lock, because a write replaces a file in one step.
 6. Skills are `SKILL.md` files with frontmatter (name, description), the same as a0lite's.
 
 ## Layout
@@ -57,7 +59,7 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
   skills/...                   braid's skills as a0lite skills
   prompts/...                  braid prompt fragments
 braid/                          the Python package (CLI + stores), importable by tests
-  memory.py  journal.py  scratchpad.py  workers.py  worktrees.py  cli.py
+  memory.py  journal.py  scratchpad.py  workers.py  worktrees.py  store.py  cli.py
 bin/braid.py                    the launcher: python3 bin/braid.py <group> ... from any directory
 bin/braid                       shell wrapper for bin/braid.py
 scripts/install.py              links the plugin into a0lite's global config root, so every project loads it
