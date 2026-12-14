@@ -23,7 +23,7 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
 | braid function | a0lite mechanism | file |
 | --- | --- | --- |
 | memory: semantic, episodic, heuristics, scratchpad | extension injecting into `agent.sections()` + `braid` CLI | `extensions/memory.py`, `braid/memory.py` |
-| journal (intent/decision/outcome/constraint) | CLI + file at `~/.a0lite/braid/journal/<slug>.jsonl` | `extensions/journal.py`, `braid/journal.py` |
+| journal (intent/decision/outcome/constraint) | CLI + file at `$A0LITE_HOME/braid/journal/YYYY-MM-DD.jsonl` | `extensions/journal.py`, `braid/journal.py` |
 | skills catalog | the plugin's `skills/*/SKILL.md` | `skills/` |
 | prompt identity / preferences | the plugin's `prompts/*.md` + a section added in `agent.sections()` | `prompts/`, `extensions/identity.py` |
 | orchestrator: workers, registry, timers | CLI launching `a0lite` subprocesses + registry JSON | `extensions/workers.py`, `braid/workers.py` |
@@ -67,7 +67,8 @@ tests/                          python3 -m unittest discover
 - `braid memory search <query> [--type T] [--tag T] [--limit N]` - substring/token match on the JSONL store
 - `braid memory list [--type T] [--limit N]`, `braid memory forget <id>`
 - `braid scratchpad get|set|add <text>`
-- `braid journal append` (JSON on stdin), `braid journal tail`, `braid journal search <query>`
+- `braid journal [add] <text> [--tag T]` - an entry; add is the default verb
+- `braid journal list [--date DAY] [--limit N]`, `braid journal search <query>`, `braid journal show|rm <id>`
 - `braid worker register|list|close` (registry JSON under `A0LITE_HOME/braid/workers.json`)
 
 Every command prints JSON (one line) or plain text; exit 0 success, 1 refusal with a reason.
