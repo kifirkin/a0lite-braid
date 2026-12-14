@@ -4,7 +4,8 @@ A worker is one a0lite process of its own, launched with its brief and detached,
 after the command that started it: `braid workers start w1 --brief brief.md --cwd dir`. With
 `--worktree dir` it first gets a git worktree of its own (braid/worktrees.py) and works in that.
 The registry, `A0LITE_HOME/braid/workers.json`, is an object by worker id: what was started,
-where, and how it ended. `check` reads the process, `close` ends it.
+where, and how it ended. `check` reads the process; `close` ends it, and with `--merge` merges
+its branch back into the repository and removes its worktree.
 
 Every command prints plain text, or one JSON object with `--json`.
 """
@@ -172,8 +173,56 @@ def stop(pid: int) -> None:
         pass
 
 
-def close(id: str, outcome: str | None, home: Path) -> dict:
-    """End the worker if it still runs, and record how it ended."""
+def repository(tree: Path) -> Path:
+    """The repository a worktree belongs to: git lists the main tree first."""
+    for line in worktrees.git("worktree", "list", "--porcelain", cwd=tree).splitlines():
+        if line.startswith("worktree "):
+            return Path(line.removeprefix("worktree ")).resolve()
+    raise RuntimeError(f"{tree} is not a git worktree")
+
+
+def merge_worker(worker: dict) -> dict:
+    """Merge a closed worker's branch back into its repository, and remove its worktree.
+
+    Returns the fields to record on the row: mergeSha and mergedAt on success, mergeRefused
+    with the reason on refusal. A refusal changes nothing: the worktree and branch stay.
+    """
+    branch, tree = worker.get("branch"), worker.get("cwd")
+    if not branch or not tree:
+        return {"mergeRefused": "the worker has no branch or worktree to merge"}
+    tree = Path(tree)
+    if not tree.is_dir():
+        return {"mergeRefused": f"the worktree {tree} is gone"}
+    try:
+        repo = repository(tree)
+        if repo == tree.resolve():
+            return {"mergeRefused": f"{tree} is the repository itself, not a worker's worktree"}
+        base = worktrees.git("symbolic-ref", "--short", "HEAD", cwd=repo).strip()
+        if base == branch:
+            return {"mergeRefused": f"the branch {branch} is the one the repository has checked out"}
+        if worktrees.git("status", "--porcelain", cwd=tree).strip():
+            return {"mergeRefused": f"the worktree {tree} has uncommitted changes"}
+        try:
+            worktrees.git("merge-tree", "--write-tree", base, branch, cwd=repo)  # a conflict fails here, before the merge
+        except RuntimeError as error:
+            return {"mergeRefused": f"the branch {branch} does not merge cleanly into {base}: {error}"}
+        worktrees.git("merge", "--no-edit", branch, cwd=repo)
+    except RuntimeError as error:
+        return {"mergeRefused": str(error)}
+    merged = {"mergeSha": worktrees.git("rev-parse", "HEAD", cwd=repo).strip(), "mergedAt": now()}
+    try:
+        worktrees.remove(repo, tree)
+    except (RuntimeError, LookupError, ValueError) as error:
+        merged["worktreeError"] = str(error)
+    return merged
+
+
+def close(id: str, outcome: str | None, home: Path, merge: bool = False) -> dict:
+    """End the worker if it still runs, and record how it ended.
+
+    With merge, an ended worker's branch is merged into its repository and its worktree is
+    removed. A refused merge is recorded in the row, not raised: the close happened anyway.
+    """
     workers = read(home)
     worker = workers.get(id)
     if not worker:
@@ -184,6 +233,11 @@ def close(id: str, outcome: str | None, home: Path) -> dict:
         stop(worker["pid"])
     worker["status"] = outcome or "closed"
     worker["closedAt"] = now()
+    if merge:
+        if alive(worker.get("pid")):  # the merge waits for the process to be gone
+            worker["mergeRefused"] = "the worker process is still running"
+        else:
+            worker.update(merge_worker(worker))
     write(home, workers)
     return worker
 
@@ -192,7 +246,14 @@ def show(worker: dict, args) -> None:
     if args.json:
         print(json.dumps(worker, ensure_ascii=False))
     elif worker.get("closedAt"):
-        print(f"{worker['id']} closed: {worker['status']} at {worker['closedAt']}, pid {worker.get('pid') or '-'}")
+        line = f"{worker['id']} closed: {worker['status']} at {worker['closedAt']}, pid {worker.get('pid') or '-'}"
+        if worker.get("mergeSha"):
+            line += f", merged {worker['mergeSha'][:12]}"
+        if worker.get("mergeRefused"):
+            line += f", merge refused: {worker['mergeRefused']}"
+        if worker.get("worktreeError"):
+            line += f", worktree kept: {worker['worktreeError']}"
+        print(line)
     else:
         print(f"{worker['id']} {'running' if worker.get('alive') else 'not running'}, pid {worker.get('pid') or '-'}")
 
@@ -213,6 +274,7 @@ def add_arguments(parser) -> None:
     close = verbs.add_parser("close", help="End a worker and record how it ended")
     close.add_argument("id")
     close.add_argument("--outcome", help="What to record, such as completed, failed or stalled")
+    close.add_argument("--merge", action="store_true", help="Merge its branch into the repository and remove its worktree")
 
 
 def run(args) -> int:
@@ -235,5 +297,5 @@ def run(args) -> int:
     elif args.verb == "check":
         show(check(args.id, home_dir), args)
     elif args.verb == "close":
-        show(close(args.id, args.outcome, home_dir), args)
+        show(close(args.id, args.outcome, home_dir, merge=args.merge), args)
     return 0

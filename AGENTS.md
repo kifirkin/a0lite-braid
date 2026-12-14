@@ -26,6 +26,7 @@ Entry points:
 - The plugin is a0lite's: `extensions/*.py` files register hooks at import and do nothing else at import; they extend a0lite, they never rewrite it.
 - `prompts/braid.md` is the braid section of the system prompt; `extensions/identity.py` adds it to `extensions.agent.sections()` under the name `braid`.
 - `extensions/scratchpad.py` adds the pad, `$A0LITE_HOME/braid/scratchpad.json`, to the same sections under the name `scratchpad` when it is not empty; `braid/scratchpad.py` is the CLI that writes it.
+- `extensions/memory.py` adds the heuristics from `$A0LITE_HOME/braid/memory/entries.jsonl` to the same sections under the name `memory`: highest importance first, at most five, at most 1200 characters; `braid/memory.py` is the CLI that writes the store.
 - State is JSON and JSONL under `A0LITE_HOME/braid`; the CLI is how the agent touches it.
 - The CLI prints JSON (one line) or plain text: exit 0 for success, 1 for a refusal with a reason, 2 for usage.
 

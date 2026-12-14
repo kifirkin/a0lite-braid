@@ -156,6 +156,107 @@ class WorktreeTests(unittest.TestCase):
         self.assertNotIn(str(tree), self.registered())
 
 
+class WorkerMergeTests(unittest.TestCase):
+    """`braid workers close --merge`: a worker's branch back into its repository."""
+
+    def setUp(self):
+        folder = tempfile.mkdtemp(prefix="braid-merge-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.tmp = Path(folder).resolve()
+        self.repo = self.tmp / "repo"
+        self.repo.mkdir()
+        (self.repo / "a.txt").write_text("one\n", encoding="utf-8")
+        git("init", "-q", "-b", "main", cwd=self.repo)
+        git("add", "a.txt", cwd=self.repo)
+        self.base = commit(self.repo, "init")
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+
+    def braid(self, *args):
+        env = dict(os.environ, A0LITE_HOME=str(self.home))
+        return subprocess.run(
+            [sys.executable, "-m", "braid", *args], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60
+        )
+
+    def start_worker(self, branch="worker/w1/tree") -> Path:
+        """A registry row for a worker that ended in a worktree of its own; returns the worktree."""
+        tree = self.tmp / "wt"
+        git("worktree", "add", "-q", "-b", branch, str(tree), "main", cwd=self.repo)
+        row = {
+            "id": "w1",
+            "pid": None,
+            "cwd": str(tree),
+            "branch": branch,
+            "brief": "brief.md",
+            "output": "w1.log",
+            "startedAt": "2026-01-01T00:00:00Z",
+            "status": "running",
+            "closedAt": None,
+        }
+        path = self.home / "braid" / "workers.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"w1": row}), encoding="utf-8")
+        return tree
+
+    def registry(self) -> dict:
+        return json.loads((self.home / "braid" / "workers.json").read_text(encoding="utf-8"))
+
+    def head(self) -> str:
+        return git("rev-parse", "HEAD", cwd=self.repo).strip()
+
+    def registered(self) -> str:
+        return git("worktree", "list", "--porcelain", cwd=self.repo)
+
+    def test_a_committed_branch_merges_and_removes_the_worktree(self):
+        tree = self.start_worker()
+        (tree / "b.txt").write_text("two\n", encoding="utf-8")
+        git("add", "b.txt", cwd=tree)
+        commit(tree, "the worker's change")
+        done = self.braid("workers", "close", "w1", "--outcome", "completed", "--merge")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        entry = self.registry()["w1"]
+        self.assertEqual(entry["status"], "completed")
+        self.assertTrue(entry["closedAt"])
+        self.assertEqual(entry["mergeSha"], self.head())
+        self.assertNotEqual(entry["mergeSha"], self.base)
+        self.assertTrue(entry["mergedAt"])
+        self.assertNotIn("mergeRefused", entry)
+        self.assertEqual((self.repo / "b.txt").read_text(encoding="utf-8"), "two\n")
+        self.assertFalse(tree.exists())
+        self.assertNotIn(f"worktree {tree}", self.registered())
+        self.assertIn("worker/w1/tree", git("branch", "--list", cwd=self.repo))
+
+    def test_a_dirty_worktree_refuses_and_leaves_the_base(self):
+        tree = self.start_worker()
+        (tree / "a.txt").write_text("changed\n", encoding="utf-8")
+        done = self.braid("workers", "close", "w1", "--merge")
+        self.assertEqual(done.returncode, 0, done.stderr)  # the close succeeds; the merge does not
+        self.assertIn("merge refused", done.stdout)
+        entry = self.registry()["w1"]
+        self.assertTrue(entry["closedAt"])
+        self.assertIn("uncommitted changes", entry["mergeRefused"])
+        self.assertNotIn("mergeSha", entry)
+        self.assertEqual(self.head(), self.base)
+        self.assertTrue(tree.exists())
+        self.assertEqual((tree / "a.txt").read_text(encoding="utf-8"), "changed\n")
+
+    def test_a_conflicting_branch_refuses(self):
+        tree = self.start_worker()
+        (tree / "a.txt").write_text("worker\n", encoding="utf-8")
+        git("add", "a.txt", cwd=tree)
+        commit(tree, "the worker's change")
+        (self.repo / "a.txt").write_text("main\n", encoding="utf-8")
+        git("add", "a.txt", cwd=self.repo)
+        base = commit(self.repo, "a change on main")
+        done = self.braid("workers", "close", "w1", "--merge")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        entry = self.registry()["w1"]
+        self.assertIn("does not merge cleanly", entry["mergeRefused"])
+        self.assertNotIn("mergeSha", entry)
+        self.assertEqual(self.head(), base)
+        self.assertTrue(tree.exists())
+
+
 class SlugTests(unittest.TestCase):
     def test_slug_is_branch_safe(self):
         self.assertEqual(worktrees.slug("w1226-a0lite-worktrees"), "w1226-a0lite-worktrees")
