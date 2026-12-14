@@ -86,4 +86,4 @@ How a probe measures nothing. Each row is a found failure mode; several of them 
 - Limits: judge blinding, N, harness deviations, prime strength, single model
 - Verdict: the pre-registered decision rule applied literally, including the side that failed its bar
 
-Cross-reference `agent-testing` for the RPC harness recipe; `meta-improvement` for the experiment loop around probes.
+Cross-reference `agent-testing` for the ACP harness recipe; `meta-improvement` for the experiment loop around probes.

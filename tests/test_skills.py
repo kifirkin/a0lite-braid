@@ -32,10 +32,11 @@ class Skills(unittest.TestCase):
                 self.assertTrue(meta.get("name"), file)
                 self.assertTrue(meta.get("description"), file)
 
-    def test_both_sources_are_represented(self):
-        names = {file.parent.name for file in self.skills()}
-        self.assertIn("parse-document", names)  # from pi-docparser
-        self.assertIn("software-engineer", names)  # from pi-braid
+    def test_a_skills_name_is_its_folder(self):
+        for file in self.skills():
+            with self.subTest(skill=file.parent.name):
+                meta = frontmatter(file.read_text(encoding="utf-8"))
+                self.assertEqual(meta.get("name"), file.parent.name, file)
 
     def test_only_skill_md_is_copied(self):
         for folder in PLUGIN.glob("skills/*"):

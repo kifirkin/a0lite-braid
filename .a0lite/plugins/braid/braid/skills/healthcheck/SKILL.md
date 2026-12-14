@@ -1,6 +1,6 @@
 ---
 name: healthcheck
-description: "Run a structured self-diagnostic of the agent environment: verify read/write/edit/bash/grep/find/ls, cognitive and memory tools, extension and skill availability, and ~/.pi writability; interpret pass/warn/fail results and clean up stale agent processes. Use when a tool misbehaves or fails, right after setup or a config change, before starting work in a fresh environment, or when many agent instances accumulated and the machine slows down."
+description: "Run a structured self-diagnostic of the a0lite environment: what applies here, whether the braid plugin and its skills loaded, whether braid's state is reachable and writable, whether the terminal can do the work, and which workers or worktrees were left behind. Use when a tool misbehaves or fails, right after setup or a config change, before starting work in a fresh environment, or when the machine slows down under old agent processes."
 triggers:
   - "healthcheck"
   - "tool diagnostics"
@@ -13,25 +13,20 @@ verdict: IMPROVE
 
 # Healthcheck
 
-## Core Tools
+## What Applies Here
 
-Read a small file · Write temp file and verify · Edit existing file · Run bash commands · Grep search · Find files · List directory
+The only tool is `terminal`; everything below is a command run through it.
 
-## Cognitive Tools
+| Check | Command | Expected |
+| --- | --- | --- |
+| the session's commands | `$A0LITE info` | version, session, config roots, plugins, skills |
+| the braid plugin | `$A0LITE plugins` | `braid/braid` listed, on, no problem |
+| the skills catalog | the system prompt's skill lines, compared with `ls .a0lite/plugins/braid/braid/skills/*/SKILL.md` | every file listed |
+| braid state | `echo "${A0LITE_HOME:-$HOME/.a0lite}"`, then `test -w` it | a writable home |
+| the braid CLI | `python3 -m braid --help`, `python3 -m braid memory list` | usage, then entries or nothing |
+| a worker registry read | `python3 -m braid workers list`, `python3 -m braid worktrees list` | rows, or "No workers" |
+| the shell | `echo ok`, `python3 --version`, `git --version`, `rg --version` | each answers; `rg` is optional |
 
-Think (observation/decision/reason) · Hypothesize · Scratchpad
-
-## Management Tools
-
-Goals (create, complete, delete) · Plans (create, complete steps) · Tasks (add, complete) · Memory (store, recall, search) · Snapshots (create, list, delete) · Metrics (get, detect degradation)
-
-## Infrastructure
-
-REPL (execute simple code) · Sub-agent (spawn and verify) · Time status · Resource usage
-
-## Environment
-
-Extensions loaded (check tool list) · Skills available · ~/.pi directory accessible
 
 ## Interpretation
 
@@ -41,48 +36,37 @@ Extensions loaded (check tool list) · Skills available · ~/.pi directory acces
 
 ## Cold start
 
-The `coldstart` category answers a different question from every other category here: not "do the tools work on this machine", which is the machine least likely to be broken, but "does braid work where nothing has happened yet". It copies `settings.json`, `auth.json`, `models-store.json` and `mcp.json` into a throwaway home, points `BRAID_HOME` at an empty directory inside it, and runs one real process that asks memory, scratchpad, orchestration and bash to answer from nothing.
+A different question from "do the tools work on this machine": "does braid work where nothing has happened yet". Run one real turn against a throwaway home, with a stub provider, and check that the braid section of the system prompt appears and that the plugin's skills are in the catalog:
 
+```bash
+A0LITE_HOME=$(mktemp -d) PYTHONPATH=<a0lite-checkout> \
+  python3 -m a0lite --isolated message 'Say hi in one word.'
 ```
-healthcheck { "categories": ["coldstart"] }
-```
 
-It is opt-in and never part of the default sweep, because it spawns a process and can take minutes. Read it in this order:
+The full recipe, including the stub model, is in `docs/SMOKE-2026-12-14.md`. What a cold start cannot see, and a clean machine will not have: userland skills in `~/.agents/skills`, workers already running, and any chat history.
 
-- `isolation` fail: the rehearsal wrote into the live braid home. Treat the whole report as untrusted, not just that row.
-- `verdict` warn: the probe never reported, so the subsystem rows mean nothing. Everything else in this category is downstream of this line.
-- `boot` fail with a duration: a hang. This is the answer no retry fixes, and it names the subsystem that waits instead of failing.
-- `subsystem-*` fail: that subsystem assumes state exists. A clean-machine blocker, not a warning.
-- `first-boot-installs` warn: the first start on a new machine needs network and is slow; a second start is not.
-
-What the category cannot see, and a clean machine will not have: the orchestrator workspace with its briefs and handoffs, userland skills, and `herdr`. None of the three ships in a package, so they are absent before any state question begins.
 
 ## Failure Recovery
 
-Permission denied on write → check ~/.pi permissions
-Command not found in bash → verify PATH has node/npm/git
-REPL timeout → check system resources
-Memory store fails → verify ~/.pi writable
-Snapshot create fails → check disk space
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| braid plugin not listed | project not trusted, or plugin folder missing | trust the project, check `.a0lite/plugins/braid/braid/plugin.json`, `$A0LITE reload` |
+| a skill not in the catalog | no `SKILL.md`, or no `name`/`description` frontmatter | fix the file, `$A0LITE reload` |
+| state not writable | `A0LITE_HOME` points somewhere read-only | point it at a writable directory |
+| `No module named braid` | wrong working directory | run from the repository root or use `bin/braid` |
+| a worker row says running, nothing happens | process died without a close | read its log, `braid workers close <id> --outcome stalled` |
 
 ## Process Cleanup
 
-Kill processes with these patterns:
-
 ```bash
-# pi agents
-pkill -f "pi.*agent" || true
+# a worker that is not running, with its row and tree still there
+python3 -m braid workers list
+python3 -m braid workers close <id> --outcome stalled
+python3 -m braid worktrees remove <path>
 
-# orphaned node children
-pkill -f "node.*minibear" || true
-
-# old tmux sessions
-for s in $(tmux list-sessions -F '#{session_name}' 2>/dev/null); do
-  tmux kill-session -t "$s" 2>/dev/null
-done
-
-# temp dirs
-rm -rf /tmp/modern-bench-* /tmp/pi-* 2>/dev/null || true
+# orphaned a0lite processes
+ps aux | grep a0lite | grep -v grep
+pkill -f 'a0lite.*<pattern>'   # cautiously, and only outside the last 5 minutes
 ```
 
-Safety: never kill processes from the last 5 minutes.
+Safety: never kill processes from the last 5 minutes; they are probably the check you are running.

@@ -1,6 +1,6 @@
 ---
 name: subagent-orchestration
-description: "Use when coordinating multi-agent work: spawn workers, manage lifecycles, signal between agents, transfer context, handle errors, and cascade to fresh sessions. Covers both orchestrator and worker roles - an orchestrator is a subagent that owns coordination; every subagent orchestrates its own tools."
+description: "Use when coordinating multi-agent work in this port: spawn a0lite workers on briefs, manage their lifecycles, hand off context, review and merge their branches, and clean up worktrees and stale registry rows. Covers both orchestrator and worker roles - an orchestrator is a subagent that owns coordination; every subagent orchestrates its own tools."
 triggers:
   - "spawn a worker"
   - "spawn workers"
@@ -18,52 +18,40 @@ verdict: KEEP
 Two roles, one skill:
 
 - **Orchestrator** - coordinates other agents. Spawns workers, assigns tasks, reviews results, manages lifecycles. Never executes work outside its own CWD.
-- **Worker** - executes tasks in its CWD. Receives a task description, produces results, signals completion. Does not coordinate other agents.
+- **Worker** - executes one brief in its CWD. Receives the brief, produces the deliverable, writes the report. Does not coordinate other agents.
 
 An orchestrator is a subagent that owns coordination responsibility. Every subagent implicitly orchestrates its own tool calls. The distinction is a responsibility boundary, not a different kind of agent.
 
 ## CWD & Workspace Discipline
 
-### Why the orchestrator's process CWD should be `<orchestrator-cwd>`
+### The orchestrator's process CWD
 
-Pi's runtime directory is `~/.pi/agent/` - that's where `PI_CODING_AGENT_DIR` points, where `settings.json` and `auth.json` live. Pi finds its config via this env var, not via CWD. The orchestrator can start from any directory without breaking pi's runtime.
-
-The orchestrator's **process CWD** should be `<orchestrator-cwd>` - the dedicated workspace. This enforces the boundary by default: all artifacts naturally land in the workspace, not in pi's runtime root. No discipline required.
-
-**Start the orchestrator:**
-
-```
-herdr action=pane_split cwd=<orchestrator-cwd> label=orchestrator
-herdr action=run pane=<pane> command="pi"
-```
-
-This separates pi's runtime config (found via `PI_CODING_AGENT_DIR` at `~/.pi/agent/`) from the orchestrator's working data (at `<orchestrator-cwd>`).
+a0lite finds its config through `A0LITE_HOME`, not through the CWD, so the orchestrator can start anywhere without breaking the runtime. Still start it in the workspace that holds the work: every relative path in a brief, a log or a report then resolves against one directory, and `braid workers start --worktree <dir>` defaults `--repo` to the CWD.
 
 ### Workspace-Level Isolation
 
-Each major task domain gets its own herdr workspace. This provides full isolation: independent terminal session, independent CWD, clean lifecycle management.
+The isolation this port offers is a git worktree per worker (`braid workers start ... --worktree <dir>`): its own checkout, its own branch, its own registry row and log. The orchestrator stays in the repository root.
 
-| Scope          | Workspace              | Process CWD          | Purpose                             |
-| -------------- | ---------------------- | -------------------- | ----------------------------------- |
-| Orchestration  | Orchestrator workspace | `<orchestrator-cwd>` | Coordinate agents, manage lifecycle |
-| Extension host | Repo workspace         | `<repo-dir>`         | Extension/dev work in that repo     |
-| Skills/content | Skills workspace       | `<skills-repo-dir>`  | Content-only skill pack edits       |
+| Scope          | Where               | Purpose                             |
+| -------------- | ------------------- | ----------------------------------- |
+| Orchestration  | repository root     | start, check, review and close workers |
+| A worker's work | its own worktree   | edits, its branch, its commits       |
+| Skills/content | a worktree of its own | content-only edits               |
 
-**Rule:** Never spawn a worker in a pane within the same workspace if the task spans a different domain. Use a separate workspace with its own CWD.
+**Rule:** never point two workers at one worktree, and never let a worker edit the orchestrator's checkout.
 
 ### Worker CWD Must Match Task Scope
 
-A worker's CWD determines what it can reach. A worker in `~/.pi/agent/` cannot stat project source files without path gymnastics. Always spawn workers in the project whose scope matches the task:
+A worker's CWD determines what it can reach. Always start a worker in the tree whose scope matches the task:
 
 | Task                                | Worker CWD           |
 | ----------------------------------- | -------------------- |
-| Orchestration (coordinating agents) | `<orchestrator-cwd>` |
-| Code changes in a repo              | `<repo-dir>`         |
-| Skills/content changes              | `<skills-repo-dir>`  |
-| Researching your extension host     | `<repo-dir>`         |
-| Session management research         | `<repo-dir>`         |
-| Fire-and-forget extraction          | Target project's CWD |
-| Pi settings/config work             | `~/.pi/agent/`       |
+| Orchestration (coordinating agents) | repository root      |
+| Code changes in a repo              | a worktree of that repo |
+| Skills/content changes              | a worktree of the skills repo |
+| Research on the host or the port     | the repo it is about |
+| Fire-and-forget extraction          | the target project's root |
+| a0lite or braid config work        | `$A0LITE_HOME`       |
 
 ## Context-Transfer Docs
 
@@ -79,80 +67,37 @@ This is preferred over inline context because documents survive session compacti
 
 ## Spawning Subagents
 
-Three methods, depending on the task type:
+A worker in this port is one a0lite process of its own, started for a brief and detached, so it goes on after the command that started it returns (`braid/workers.py`, `braid/launch.py`). One method, two placements.
 
-### Method 1: orchestrate tool (preferred for git code changes)
+### Start a worker
 
-Uses the built-in `orchestrate` tool for code-modification tasks in git repos. Handles branch creation, file locking, and merge verification:
-
-```
-1. Determine the task, target files, and repo
-2. orchestrate action=spawn-worker workerId=<id> slug=<kebab-task> files=[<file-paths>]
-   — Creates branch worker/<id>/<slug> and locks the files
-3. Launch it in its own pane, marked as a worker, with the commands the spawn result prints:
-   herdr action=pane_split cwd=<repo-dir>, then
-   herdr action=run pane=<pane> command="export BRAID_SESSION_ROLE=worker", then
-   herdr_agent start <name> --kind pi --pane <pane>
-4. The worker checks out the branch, makes changes, commits, signals completion
-5. orchestrate action=verify-and-merge workerId=<id> branch=worker/<id>/<slug>
-   — Reads the diff, prompts for verification, squash-merges to main
-6. orchestrate action=release-locks workerId=<id>
+```bash
+python3 -m braid workers start w1 --brief /abs/w1.md --worktree /abs/wt-w1 --base HEAD --repo /abs/repo
+python3 -m braid workers start w1 --brief /abs/w1.md --cwd /abs/project
 ```
 
-**Lock-only mode**: When CWD is not a git repo, orchestrate falls back to lock-only coordination. Use herdr for task handoff.
+- `--worktree` creates the git worktree first (branch `worker/<id>/<slug>` unless `--branch` names one) and the worker works in it; `--cwd` and `--worktree` are exclusive. If the launch fails, the tree is removed again.
+- `--base` and `--repo` belong with `--worktree`; `--repo` defaults to the CWD.
+- The worker runs `a0lite --isolated message <brief>` (or `A0LITE_BIN`): the whole brief is one message, and the process exits when the turn is answered.
+- It inherits this environment with `A0LITE_HOME` set, `A0LITE_SESSION` removed, and `BRAID_WORKER` / `BRAID_WORKER_BRIEF` added.
+- Its output goes to `$A0LITE_HOME/braid/workers/<id>.log`; the registry is `$A0LITE_HOME/braid/workers.json`.
 
-### Method 2: herdr TUI mode (default: for ongoing orchestration)
+Worker ids are letters, digits, dot, dash or underscore, starting with a letter or digit. One id is one worker: reusing a live id is refused.
 
-```
-1. Create pane: herdr action=pane_split cwd=<target> label=worker-<task>
-2. Export the role marker in that pane's shell: herdr action=run pane=<worker> command="export BRAID_SESSION_ROLE=worker"
-3. Start TUI pi from that shell, through the agent channel: herdr_agent start <name> --kind pi --pane <worker>
-4. Wait for pi to render its prompt, then give the task:
-   herdr action=send pane=<worker> text="[agent:orchestrator→worker] <task>"
-```
+### What a worker is not
 
-TUI mode supports multi-turn signaling, revision feedback, and ongoing control.
-The worker signals completion back via `herdr send`.
+- Not interactive: it reads no messages after its brief. Give feedback to a successor, not to it.
+- Not a pane: there is nothing to watch live, only the log and the deliverable on disk.
+- Not role-marked: `BRAID_WORKER` is the marker the launcher sets, and the prompt tells the worker it is one (`extensions/workers.py`).
 
-### Method 3: herdr JSON mode (alternative: for fire-and-forget extraction)
+### Which placement to use
 
-```
-1. Create pane: herdr action=pane_split cwd=<target> label=worker-<task>
-2. Start pi: herdr action=run pane=<worker> command="BRAID_SESSION_ROLE=worker pi --mode json '<task>' 2>/dev/null"
-3. Read output: herdr action=read pane=<worker> source=recent
-```
-
-JSON mode exits after one turn. Use for simple extraction where you don't need ongoing control.
-It carries the marker as a command prefix because there is no agent entry to inherit an export
-through: the process is gone when the turn ends.
-
-**CRITICAL: `pane_split` creates a SHELL, not an agent.** You MUST `herdr action=run` to start pi inside the pane. `herdr action=send` is for signaling between already-running agents - it does NOT start a task. Use `herdr action=run` to start, then `herdr send` to signal.
-
-**Mark every worker launch.** The marker goes into the environment the agent process is exec'd
-with, so it has to be set before the agent starts:
-
-```
-herdr action=run pane=<worker> command="export BRAID_SESSION_ROLE=worker"
-herdr_agent start <name> --kind pi --pane <worker>
-```
-
-`herdr agent start` has `--kind`, `--pane`, `--timeout` and trailing agent arguments, no env
-option, so the export is the only way to give the agent the marker and keep it in the agent
-registry (lifecycle states, prompts, reads). A launch that is not driven through the agent CLI
-carries the marker as a command prefix instead, `command="BRAID_SESSION_ROLE=worker pi"`: the
-same environment, and no agent entry to babysit through. An unmarked worker is a seat to every
-extension that reads the marker: it registers the outbound surfaces a seat owns, the Telegram
-channel among them, so it can message the owner with the seat's own bot token and can try to
-take the getUpdates singleton the seat is polling.
-
-### Which to use
-
-| Situation                               | Method                         |
-| --------------------------------------- | ------------------------------ |
-| Editing source files in a git repo      | orchestrate spawn-worker       |
-| Ongoing orchestration, multi-turn tasks | herdr TUI + send               |
-| Fire-and-forget extraction, one-shot    | herdr JSON mode                |
-| Non-git directory tasks                 | herdr or orchestrate lock-only |
+| Situation | Placement |
+| --- | --- |
+| Code changes in a git repo | `--worktree`, its own branch |
+| Content edits in an existing directory | `--cwd` |
+| Verifying another worker's branch | `--cwd` in the closed worker's tree, or a new tree branched from its commit |
+| Fire-and-forget extraction | `--cwd`, short brief |
 
 ## Task Prompt Guidelines
 
@@ -193,17 +138,14 @@ If a worker encounters a provider error, **stop immediately**. Do NOT retry the 
 - **Stream ended without finish_reason** - Provider stream corruption. Stop.
 - **Any unknown LLM error** - Stop and signal.
 
-**Signal format:**
-
-```
-herdr send pane=<orchestrator-pane> text="[agent:worker→orchestrator] ERROR: <error-type>. <error-message>. Model: <model>. Provider: <provider>."
-```
+**How it surfaces:** the worker cannot message the orchestrator mid-turn; the error is in its log (`$A0LITE_HOME/braid/workers/<id>.log`) and in the registry row once the process ends. Write the error into the report the brief asks for (`ERROR: <error-type>. <error-message>. Model: <model>. Provider: <provider>.`) and exit.
 
 **Orchestrator action on error:**
 
-- Check if other providers have quota
-- If none, notify the user
-- If another provider works, re-spawn the worker with the new provider
+- Read the log tail; a provider error is not a code failure.
+- Check if another provider or model has quota.
+- If none, tell the owner and stop the wave.
+- If another works, close the row and start a successor worker on another model.
 - Never let a worker retry indefinitely on the same error
 
 ### Loop guardrails
@@ -218,376 +160,187 @@ On detection: stop all work, signal orchestrator with `LOOP_DETECTED`. Orchestra
 
 ## Worker Review
 
-When a worker signals completion, review critically before closing the pane.
+When a worker's process ends, review critically before closing its row.
 
 ### Review procedure
 
-1. **Read the pane output** - `herdr action=read pane=<worker-pane> source=visible` (or `source=recent` for JSON mode after `wait_agent`)
-2. **Verify claims** - Check git diff, run grep for key patterns, confirm unchanged files are untouched
-3. **Check side effects** - No stale processes, no unintended file modifications
-4. **Assess quality** - Does the output meet the original task requirements?
+1. **Read the log and the report** - `tail -n 60 "$A0LITE_HOME/braid/workers/<id>.log"`, then the report the brief asked for
+2. **Verify claims** - Check git diff on the worker's branch, run grep for key patterns, confirm unchanged files are untouched
+3. **Check side effects** - No stale processes, no unintended file modifications, no files outside the brief's scope
+4. **Re-run the gates yourself** - A claimed exit 0 is a claim, not evidence
+5. **Assess quality** - Does the output meet the original task requirements?
 
 ### Decision outcomes
 
-- **APPROVED** - `herdr action=send pane=<worker-pane> text="[agent:orchestrator→worker] APPROVED. Close your pane."` Then close the worker pane and capture knowledge to memory.
-- **REVISION** - `herdr action=send pane=<worker-pane> text="[agent:orchestrator→worker] REVISION: <specific feedback>."` Set a timer to check back.
-- **REJECTED** - If the output fails the task: send rejection and close the pane manually.
+- **APPROVED** - merge the branch, then `python3 -m braid workers close <id> --outcome completed`, and capture knowledge with `braid memory add`.
+- **REVISION** - a running worker reads no messages after its brief: close it, write the feedback into a new brief, and start a successor worker on it.
+- **REJECTED** - `python3 -m braid workers close <id> --outcome failed`, then remove its worktree.
 
 ### Failure modes
 
-- **Worker does not respond**: orchestrator checks timer, closes pane after timeout.
-- **Worker crashes mid-task**: orchestrator detects via `agent_get` status change, spawns replacement.
-- **Orchestrator is busy**: worker retries signal with backoff (max 3, 60s apart), then writes results to a well-known path.
+- **Worker does not respond**: no log growth across two checks - close the row after the timeout.
+- **Worker crashes mid-task**: `braid workers check <id>` says not running - read the log, then start a replacement.
+- **Orchestrator is busy**: the worker cannot signal back at all, so the report path in the brief is the only channel: always name it.
 
-### Gate evidence rows and the population stamp
+### What the report must carry
 
-`close-worker` takes `gates` as `{cmd, exit}` rows, one per gate the wave ran. A gate whose
-subject is a file or row population records what it scanned, and at which revision, as an
-optional `stamp` on its row:
+`braid workers close` records only an outcome (`--outcome completed`), so the evidence lives in the worker's report, and the orchestrator re-derives it:
 
-```json
-{
-  "cmd": "node scripts/check-placement.mjs --strict",
-  "exit": 0,
-  "stamp": "scanned 914 files at <revision>"
-}
-```
+- one row per gate: the exact command and its exit code;
+- for a gate that scans a population (files, rows, cases), what it scanned and at which revision, so a later reader can tell a run before `git add` from one after it;
+- each claim with the instrument that checked it, not just the conclusion: a search is not a census, and a count is not a decomposition.
 
-`n` is a non-negative integer, `unit` one lowercase word (`files`, `rows`, `cases`, `lines`),
-and `revision` a 7-to-40-char hex sha or a ref name. `check-result` warns; it does not fail
-when a row whose command carries a walk, list or count verb (`ls`, `find`, `fd`, `git ls-files`,
-`wc`, `rg`, `grep`) carries no stamp or an unreadable one.
-
-`verify-and-merge` reads the close's stamped `files` rows and compares each number against that
-revision's tracked-entry census. A recorded number below the census refuses the merge and names
-the delta: the gate certified fewer files than the commit carries, which is what a run before
-`git add` looks like. Re-run the gate on the staged tree and re-issue the close. A close with no
-stamped `files` row prints `no recorded population` and merges.
-
-| Setting                                      | Default  | Effect                                                                                                                                       | Read cadence                                       |
-| -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `braid.orchestrator.closeGateWellFormedness` | `shadow` | `shadow` logs invalid `{cmd, exit}` rows and allows close; `enforce` refuses an invalid row; `off` skips validation. Commands are not rerun. | Re-read at use time on every `close-worker` close. |
-
-### Claim verifiers and the instrument-capability warn
-
-Each claim's `verified_by` is read against a small registry of instrument shapes: search and <!-- doc-ref-exempt: seat-side result-block field; the parser lives in the orchestrator seat, not this repo -->
-count verbs (`grep`, `rg`, `wc`, `count`, `hits`), artifact citations (a report, a readme, a
-description), execution verbs (`boot`, `install`, `exit`, `suite`), content verbs (`read`,
-`measured`, `bytes`, `entries`), and enumeration instruments (`git ls-files`, an AST or
-type-aware census, a suite run, a row count). The claim's wording is read against the property
-class it asserts, and `check-result` warns; it does not fail, when the pair cannot observe
-what the claim asserts:
-
-- a coverage or elimination claim ("gone", "no remaining", "every reader") grounded on a
-  search or count verb with no census named;
-- a content claim grounded only on an artifact citation (a description is not the content);
-- a classification claim ("only", "private", "leak") grounded on a bare count with no
-  decomposition named.
-
-The warn names the census shape it wants (`git ls-files`, an AST or type-aware census, a suite
-run, or an explicit row count) and the counter line `claim-capability: k/n checked, m warn(s)`
-reports the share. The tier is warn-only: a mismatched pair leaves the block valid and the exit
-code unchanged. A verifier the registry cannot classify is left to the seat's re-derivation.
+A claim whose wording is stronger than its instrument ("every reader gone", grounded on one grep) is the failure this section exists to catch, and here the reviewer catches it, not a script.
 
 ## Completion Signal
 
-### For orchestrate-spawned workers
+A worker is one turn: it commits on its branch, writes its report, and exits. There is no signal to send and no pane to close.
 
-You are on a branch with locked files. Lifecycle:
-
-1. Make changes to locked files
-2. Commit: `git add <files> && git commit -m "<task>: summary"`
-3. Orchestrator calls `verify-and-merge` to review and merge
-4. Branch is deleted and locks released - no need to signal or close
-
-### For herdr-spawned workers
-
-Signal the orchestrator:
-
-```
-herdr send pane=<orchestrator-pane> text="[agent:worker→orchestrator] TASK COMPLETE: <brief-summary>. Ready for review."
-```
-
-Do NOT close your pane. Wait for the orchestrator's response (APPROVED → close, REVISION → fix and re-signal).
+- The orchestrator notices the end with `braid workers check <id>` (not running) and the log tail.
+- The worker's last duty is the report: what changed, the gates and their exits, and what it could not verify.
+- A worker that cannot finish writes why into the report and leaves the tree as it is; the orchestrator closes the row with `--outcome failed` or `--outcome stalled`.
 
 ## Context Hygiene
 
-braid ships a context-manager: `context_navigate` (tag / checkout) and `context_compress` (archive / deep_clean). pi's default compaction is destructive and can hit `Maximum call stack size exceeded` past ~70% context.
+a0lite compacts a long chat itself, and `/compact` is a command the user runs between turns - it is refused while an answer is being made, because it would replace the conversation under the turn. So an agent cannot archive its own context here. What it can do:
 
-### Budget guardrail
+- Keep the working set small: read a brief, a log or a diff in slices (`sed -n`, `tail`), not whole.
+- Write durable state to disk early: `braid scratchpad set`, `braid journal add`, the report file. Compaction keeps the summary, not your reasoning.
+- Split work into short worker turns: a worker gets a fresh context by construction, the cheapest hygiene available here.
+- Watch the size: `$A0LITE context` reports what is in use, and a long autonomous loop is the usual cause of growth.
 
-Enforce a HARD context budget BEFORE degradation begins. Mistakes and loop-risk rise sharply at ~75–100k tokens, independent of window size.
-
-**Trigger (absolute, not %):** when `context_inspect` reports **>80k tokens** OR **>35% of the window** (whichever comes first). `context_inspect` ships deferred: if it is not in your active set, find it with `tool_search` first:
-
-1. `context_navigate action=tag name="pre-archive-<n>"` - mark your position
-2. `context_compress action=archive topic="<task>"` - archive everything before the tag
-3. If still >70%: `context_compress action=deep_clean`, then trigger Session Cascade
-
-**Never** `context_compress action=compact` above 70% context - that is the recursive-compaction / `Maximum call stack size exceeded` path. Archive + checkout only.
-
-Subagents are responsible for their own context hygiene. The orchestrator cannot reach into a subagent's window. If context is unhealthy and you cannot recover, STOP and signal the orchestrator for a handoff.
+Subagents are responsible for their own context. The orchestrator cannot reach into a worker's window; if a worker's brief is too big, split the brief.
 
 ## Session Cascade
 
-When context hits ~70% (or a Context Budget Guardrail archive still leaves you >70%), hand off to a fresh session instead of fighting bloat:
+When this orchestrator's context is nearly exhausted, hand off instead of fighting:
 
-1. Write a handoff document with: current goal, open plan, worker status, context health, provider/model status, and skills active.
-2. Spawn successor: `herdr action=pane_split cwd=<orchestrator-cwd> label=successor`
+1. Write a handoff document: goal, open plan, worker rows and their branches, unmerged work, traps learned.
+2. Record the durable state first: `braid journal add "handoff: ..."` and `braid scratchpad set "<the plan>"`. After the successor starts, anything only in context is lost.
+3. Start the successor on the handoff: a worker (`braid workers start next --brief /abs/handoff.md --cwd <orchestrator-cwd>`) or a fresh chat that reads the document.
+4. Close the predecessor row when its process is gone; the successor owns the continuation.
 
-**Option A: JSON mode (one-shot handoff)**
-
-```
-herdr action=run pane=<successor> command="pi --mode json 'Read /path/to/handoff.md. Continue backlog.' 2>/dev/null"
-```
-
-Best for a single handoff task. Successor reads doc, processes, exits.
-
-**Option B: TUI mode (ongoing orchestration)**
-
-```
-herdr action=run pane=<successor> command="pi"
-herdr action=send pane=<successor> text="[agent:orchestrator→successor] Read /path/to/handoff.md. Continue backlog."
-```
-
-Best for a successor that will orchestrate subagents. TUI pi persists, accepts signaling, can spawn its own workers.
-
-3. Transfer mastership: the self-transfer procedure below owns the detail. The short form: the
-   successor closes the predecessor's pane with `herdr_pane close <predecessor-pane>` after
-   verifying the predecessor's process is gone, because a process cannot close the pane it runs
-   in, and the incoming seat owns that one close. The predecessor stands down by ending its turn.
-4. The successor starts clean (no bloat) and reads the handoff.
-
-This is a **pipeline, not a loop**: each session is a fresh stage. Never compact above 70% - cascade instead.
+This is a pipeline, not a loop: each session is a fresh stage with a clean window.
 
 ## Non-blocking Orchestration
 
-Master never blocks on workers. Use timers for non-blocking monitoring:
+The orchestrator never blocks on a worker. The tool that replaces the timer in this port is `$A0LITE wait`:
 
-1. Spawn worker
-2. Set timer: `timer action=set delay_seconds=60 reason="check worker-X"`
-3. Continue other work or return to user
-4. When timer fires: check worker status, handle result
-5. Repeat if worker needs more time
+1. Start the worker.
+2. `$A0LITE wait 10` - the next turn starts by itself in ten minutes - and end the turn with a text-only reply.
+3. On the next turn: `braid workers check <id>`, read the log tail, handle the result.
+4. Repeat with another wait if the worker needs longer.
 
-**A timer is set, and then the turn ends.** Set the timer for the next checkpoint, then yield with a text-only response - never loop `sleep` calls while waiting on a worker; the loop spins the turn and burns quota, and the timer's fire is the wake-up. When a suitable timer is already armed, yield at once rather than arming a duplicate. `sleep` is for a single short pause mid-operation only.
+A background terminal is the other long surface: a0lite tells you when it ends. Never loop `sleep` calls while waiting on a worker: the loop spins the turn and burns quota, and the wait is the wake-up.
 
 ### Wake-up discrimination
 
-Timers fire with `triggerTurn: true`. Distinguish:
+- **Wait elapsed**: a system wake-up. Check the worker rows and the scratchpad, continue pending work.
+- **User message**: actual input. Respond normally.
 
-- **Timer fire**: system wake-up. Check the timer reason, re-read scratchpad, continue pending work.
-- **User message**: actual user input. Respond normally.
-
-When woken by a timer: do not assume the user replied. Re-read the scratchpad, check what was pending, and continue without user interaction.
+When woken by a wait: do not assume the user replied. Re-read the scratchpad and the worker rows, then continue without user interaction.
 
 ## Workspace Hygiene
 
 ### One workspace per project
 
-Each project gets exactly one workspace. Do not create duplicate workspaces.
+Each project gets one worktree group. Do not create a duplicate worktree for a branch that is already checked out: git refuses the second checkout, and the error is the rule working.
 
-### Clear pane naming
+### Clear worker naming
 
-- `orchestrator` - the coordinating agent
-- `worker-<task>` - worker panes named after their task
-- `successor` - replacement orchestrator panes
+- `w<number>` - the orchestrator's own wave worker ids
+- `<role>-<task>` - a worker started for one job
+- `worker/<id>/<slug>` - one branch per worker
 
-### Close stale agents
+### Close stale workers
 
-When an agent finishes, close its pane. List panes with `herdr action=list`, inspect older ones, close agents that are no longer needed. Kill orphaned processes spawned by now-closed agents.
+When a worker finishes, close its row and remove its worktree. `braid workers list` shows what is still running; `braid worktrees list` shows what is still on disk.
 
 ## Subagent Hygiene
 
-Subagents (workers) are ephemeral - they should be created, do work, and be cleaned up. Stale subagents accumulate as open panes, locked files, abandoned branches, and orphaned processes. Systematic hygiene prevents this.
+Workers are ephemeral: created, do their work, cleaned up. Stale rows accumulate as registry entries, open worktrees, abandoned branches and orphaned processes.
 
 ### Fleet status at a glance
 
-`scripts/workers.mjs` answers "what is every worker doing, and is anything wrong with it" in one
-call, from evidence rather than from the registry's own claim about itself:
-
 ```bash
-node scripts/workers.mjs                # live workers in the cwd's registry
-node scripts/workers.mjs <id> <id>      # only these
-node scripts/workers.mjs --all          # include closed
-node scripts/workers.mjs --repo <path>  # another repo's registry
-node scripts/workers.mjs --json         # machine-readable
-node scripts/workers.mjs --stale 30     # age at which 'working' is flagged (default 15m)
+python3 -m braid workers list          # one row per worker, with whether its process runs
+python3 -m braid worktrees list        # the trees on disk
 ```
 
-One row per worker: session age, event count, commits ahead, dirty count, deliverable size. Four sources
-back the row, none trustworthy alone: the registry is only the _claim_, session mtime proves motion,
-git proves commits and dirty state, the filesystem proves the deliverable exists. The registry reports
-`working` long after a pane has died, and `admitted` for a worker that has been running for an hour.
+The registry is the claim; the process table proves liveness (`alive` in the row); git proves commits and dirty state in each tree; the filesystem proves the deliverable exists. None is trustworthy alone.
 
-The flags name the failure modes worth acting on:
+Flags worth acting on:
 
-| Flag           | Means                                                    | Do                                   |
-| -------------- | -------------------------------------------------------- | ------------------------------------ |
-| `NOT-FIRED`    | session has <3 events; the prompt is staged, not running | `send_keys ["enter"]` on the pane    |
-| `STALE>Nm`     | status says working, no session write in N minutes       | poll the pane - it may have stalled  |
-| `REPORT-READY` | deliverable is on disk                                   | run `check-result.mjs`, then read it |
-| `FALSE-DONE`   | closed, with a deliverable that does not exist           | reopen; the result block was untrue  |
-
-Do not build this check by hand per worker. A hand-rolled loop pairs a session path with a worker id
-by hand and drifts silently when either changes; this reads the pairing from the registry and
-verifies each half against its own source.
+| Flag | Means | Do |
+| --- | --- | --- |
+| row running, no log growth | stalled or dead | read the log tail; close with `--outcome stalled` |
+| row not running, not closed | process ended without a close | `braid workers close <id> --outcome <what the log shows>` |
+| deliverable on disk, row running | may be done | read the report, review the branch, close |
+| deliverable missing after "done" | false done | close as failed; the report was untrue |
 
 ### Periodic sweep
 
-At regular intervals (every few turns, or when spawning new work), check for stale subagents:
+At regular intervals (every few turns, or when spawning new work):
 
-1. **List all panes** - `herdr action=list` (or check output from `herdr workspace_list / tab_list`)
-2. **Inspect each pane** - For each pane that looks complete (long idle, exited to shell prompt, error message), read its visible content:
-   `herdr action=read pane=<id> source=visible`
-3. **Close completed panes** - If a worker signaled completion and was approved, or crashed and was not restarted:
-   `herdr_pane close <pane>`
-4. **Close error-state panes** - If a pane shows a provider error or retry loop with no recovery path, close it rather than leaving it spinning.
-
-### Lock cleanup
-
-Crashed workers leave orphaned file locks. This blocks future workers from modifying the same files.
-
-1. **List active locks** - `orchestrate action=list-locks`
-2. **For each lock**: check if the owning worker pane is still alive. If not:
-   `orchestrate action=release-locks workerId=<id>`
-3. **Stale lock files** - If the orchestrate tool reports lock files in unexpected locations (e.g., wrong project dir), delete them manually:
-   `rm <path-to-locks.json>`
+1. `braid workers list` - close rows that are not running.
+2. `tail` each live worker's log - kill nothing that is progressing.
+3. `braid worktrees list` - remove trees whose branch is merged or abandoned (`braid worktrees remove <path>`, `--force` only when you know what is in it).
+4. `ps aux | grep a0lite | grep -v grep` - a process in a removed tree's directory is orphaned; kill it.
 
 ### Branch cleanup
-
-Worker branches accumulate in the repo. After a worker's changes are merged and the worker is closed:
 
 ```
 git branch -d worker/<id>/<slug>
 git push origin --delete worker/<id>/<slug>   # if previously pushed
-```
-
-Branches for workers that crashed or were replaced can be force-deleted:
-
-```
-git branch -D worker/<id>/<slug>
+git branch -D worker/<id>/<slug>              # only for a crashed, abandoned worker
 ```
 
 ### Orphaned process cleanup
 
-Pi agents that crash can leave orphaned Node.js processes. Detect via:
-
 ```
-ps aux | grep 'node.*pi' | grep -v grep
-```
-
-Any process running in a closed pane's directory is likely orphaned. Kill with:
-
-```
-pkill -f 'node.*pi.*<pattern>'   # use cautiously
+ps aux | grep a0lite | grep -v grep
+pkill -f 'a0lite.*<pattern>'   # cautiously
 ```
 
 ### Recommended cadence
 
-| Situation                          | Action                                             |
-| ---------------------------------- | -------------------------------------------------- |
-| After every worker completion      | Close the pane, merge/release locks, delete branch |
-| Before spawning a new worker       | Quick sweep: close stale panes, release locks      |
-| When hitting "no more panes" limit | Full sweep: close all completed panes              |
-| At session start                   | Check for stale locks from previous sessions       |
-| Weekly or per-major-release        | Clean all merged worker branches                   |
+| Situation | Action |
+| --- | --- |
+| After every worker completion | Close the row, merge or abandon, remove the tree, delete the branch |
+| Before spawning a new worker | Quick sweep: stale rows, trees, branches |
+| At session start | Check rows left from previous sessions |
+| Weekly | Clean merged worker branches |
 
-## Mastership Transfer Protocol
+## Handoff to a Successor
 
-### Chain
-
-An agent that modifies code is never the agent that verifies it. The verifier is always a fresh session with the compiled changes.
-
-```
-Master → spawns Child → Child modifies code
-  → Child spawns Grandchild (fresh session, latest release)
-  → Grandchild: build, test, typecheck, verify
-  → If pass: Grandchild closes Child, closes Master, takes over
-  → If fail: Grandchild calls Child, Child fixes, respawns
-```
-
-### Safety valve
-
-If the grandchild cannot verify, it calls the parent for help instead of propagating bad state.
-
-### Parent-child link
-
-The child must know the parent's pane ID to close it. The master passes its pane ID explicitly:
-
-```
-Master: "I am pane-abc. Your task is X. When done, close pane-abc."
-```
-
-Without this, the child cannot locate the parent to close it.
-
-### Self-transfer: a seat hands mastership to a fresh successor
-
-A running process keeps the module it booted with, so a fresh process is the only way to pick
-up a newer build, a changed setting, or a new route order. The seat may hand over whenever that
-is what the work needs; it does not wait for a crisis.
+A running process keeps the modules and settings it booted with, so a fresh process is the only way to pick up a new build, a changed setting, or a new model. The orchestrator may hand over whenever that is what the work needs; it does not wait for a crisis.
 
 Reach for it when:
 
-- a newer build exists than the one this process booted with (an adoption wave merged, or the
-  owner published),
-- settings or route order changed and the running process cannot see them,
+- a newer build exists than the one this process booted with,
+- settings or model changed and the running process cannot see them,
 - the seat is wedged, or its context is exhausted past recovery,
 - the owner asks for it.
 
-Not a first resort for a long session: a handover costs a boot, a re-derivation of every claim,
-and a window in which neither seat fully owns the channel.
+Not a first resort for a long session: a handover costs a boot, a re-derivation of every claim, and a window in which neither seat fully owns the work.
 
-1. **Write the handoff and finish the turn's durable writes first.** Goal, live state (workers
-   and their panes, open locks, branches), the queue with paths, and the traps this seat
-   learned. After step 2 a prompt may be the last thing this seat does, so anything still only
-   in context is lost.
-2. **Spawn the successor in its own pane, on the newest installed build.** Dispatch the handoff
-   prompt with `wait: false` and let it boot; the successor reads the handoff, re-derives its
-   boot claims from instruments, and writes its boot report in its own pane, because the pane is
-   the only channel between seats.
-3. **Verify the boot claims from that pane.** Version and model, the session it opened, the
-   skills and settings it loaded: a successor reporting a different build than the one you mean
-   to hand over to has not picked up the change, and the transfer stops there.
-4. **Release the channel, then stand down.** `telegram_poller` disable, write "CHANNEL IS FREE"
-   into the successor's pane through a herdr call that passes `wait: false`, and end the turn with
-   a text-only reply. After that the outgoing seat touches no channel, fleet, queue, repo or
-   setting, and arms at most one timer to read the successor's pane.
+1. **Finish the durable writes first.** The journal and the scratchpad are the record; anything only in context is lost after the handoff.
+2. **Write the handoff document.** Goal, live worker rows and branches, open work with paths, traps learned.
+3. **Start the successor** on it (a new worker or a fresh chat) and let it re-derive its boot claims from its own instruments.
+4. **Verify from its output.** A successor on a different build than the one you meant to hand to has not picked up the change; stop there.
+5. **Stand down.** Close your row when its process is gone and touch nothing after.
 
-**The trap, and what it costs.** Never end a handover with a `herdr_agent prompt` against the
-successor's pane and the default `wait: true`. The default waits for the successor's lifecycle
-to settle; a booting successor is working and does not settle, so the outgoing seat blocks
-inside the call, never stands down, and the poller lock stays with a seat that has already
-handed over. The successor's `telegram_poller` enable is then refused while a live foreign pid
-holds that lock, and the inbound channel goes to a process that has stopped reading it.
-
-The mirror rule, for the incoming side: a handoff message that arrives as a herdr-delivered
-prompt is a blocked predecessor waiting on your lifecycle. Finish the durable writes of that
-turn (lock read, journal, scratchpad) and end the turn with a text-only reply; the turn end is
-what releases it, and holding your own turn open to wait for the predecessor blocks both seats.
-
-**Who closes which pane.** The outgoing seat does not close its own pane, because a process
-cannot close the pane it runs in. The successor closes it with `herdr_pane close <pane>` after
-verifying the outgoing process is actually gone (the pid the poller lock named, or `ps`), since
-a close against a live process destroys in-flight state. That one pane close is the whole of the
-exception: the successor still does not close panes it did not inherit.
-
-**The journal.** The transfer is two lines in the project journal, not a paragraph in the
-handoff: an intention line before the successor is spawned (`node
-packages/core/scripts/journal-append.mjs`), and an outcome line once the outgoing process is
-gone, with the poller-lock read as its evidence (`node
-packages/core/scripts/check-journal.mjs`). An intention with no outcome entry is an unfinished
-handover, and the next seat treats the channel as contended until it reads otherwise.
+The journal is the transfer record: an intention line before the successor starts, an outcome line once the predecessor is gone. An intention with no outcome is an unfinished handover.
 
 ## Next-Task Selection
 
-After every `finalize`, decide what to do next. Do not guess - use this procedure:
+After every worker is closed, decide what to do next. Do not guess - use this procedure:
 
-1. **scratchpad** - Check open plan items. Are there incomplete tasks from the current plan?
-2. **parking lot** - Check for deferred items, `await-feedback` crumbs, or blocked tasks.
-3. **user priorities** - What did the user last ask for? Does anything remain unaddressed?
-4. **memory** - `memory recall_search` for patterns, goals, or constraints related to the current project.
-5. **project state** - Check the project directory for changes, errors, or signals.
-6. **present options** - Offer the user a ranked list of next steps. Let them choose; do not self-assign without confirmation.
+1. **scratchpad** - `python3 -m braid scratchpad get`: open plan items, incomplete tasks
+2. **parking lot** - deferred items, blocked tasks
+3. **user priorities** - what did the owner last ask for? Does anything remain unaddressed?
+4. **memory** - `python3 -m braid memory search <words>` for patterns, goals, or constraints related to the project
+5. **project state** - the project directory for changes, errors, or signals (`git status`, worker rows)
+6. **present options** - offer the owner a ranked list of next steps. Let them choose; do not self-assign without confirmation.
 
 This procedure prevents autonomous drift. Always end with the user deciding.

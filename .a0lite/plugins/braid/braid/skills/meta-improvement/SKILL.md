@@ -1,6 +1,6 @@
 ---
 name: meta-improvement
-description: "Use when a skill change has to be measured rather than assumed: run self-improving experiments and measure skill performance. Covers archive-based evolution with staged evaluation, and testing improvements against baselines. Not for authoring a skill; `skill-authoring` owns the file, its frontmatter and its trigger phrases."
+description: "Use when a skill change has to be measured rather than assumed: run self-improving experiments and measure skill performance. Covers archive-based evolution with staged evaluation, and testing improvements against baselines. Not for authoring a skill; `skill-authoring` owns the file and its frontmatter."
 triggers:
   - "self-improvement experiment"
   - "archive-based evolution"
@@ -109,6 +109,7 @@ Continues until interrupted. Improvements in the primary metric are kept; worse 
 
 ## Storage
 
-- `~/.pi/agent/skills/` - User-level skills
-- `./.pi/skills/` - Project-level skills
-- Builtin skills - Packaged with pi
+- `~/.agents/skills/` - user-level skills, read by every a0lite instance on this machine
+- `<project>/.agents/skills/` or `<project>/.a0lite/skills/` - project-level skills, read once the project is trusted
+- `.a0lite/plugins/<author>/<plugin>/skills/` - skills a plugin ships, such as this port's own
+- `a0lite/skills/` in the installation - the skills bundled with a0lite

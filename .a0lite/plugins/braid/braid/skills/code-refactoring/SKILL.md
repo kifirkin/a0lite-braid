@@ -213,5 +213,5 @@ rg "old-path" src/ # no stale references
 
 - ast-grep matches AST nodes, not arbitrary text - multiline imports need careful patterns
 - For `import { X, Y } from "./path"`, match the entire string, not broken across lines
-- ts-mcp-server (MCP) is not supported by pi - use ast-grep + scripts instead
+- no MCP server is part of this harness - use ast-grep + scripts instead
 - `ast-grep run --update-all` applies changes without confirmation - always `npx tsc --noEmit` after

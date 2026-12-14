@@ -184,7 +184,7 @@ Text to improve?
 
 Seven shapes that make a sentence sound certain while carrying nothing. Each has a name, what it costs the reader, one before taken from this repository's own artifacts, and the after that answers it. When a paragraph fails Dimension 5 and the reason will not name itself, find its shape here and apply the pair.
 
-The Russian spellings are the names these shapes are said in; the failure is the same in both languages. `packages/core/scripts/check-voice.mjs` in the repository counts them per 1000 words. It is a repository tool and does not ship in the package.
+The Russian spellings are the names these shapes are said in; the failure is the same in both languages.
 
 1. **The importance paragraph** («Почему это важно», "why this matters", "the importance of").
    Cost: the label tells the reader what to feel before the fact arrives, so the fact has to work twice, once as information and once as evidence for the label.
