@@ -1,0 +1,45 @@
+"""python3 -m braid <group> <verb> ... - the one entry point.
+
+Each braid/<group>.py module registers its own subparser: add_arguments(sub)
+and run(args) -> int. This file never names a group, so a new module is a new
+subcommand with no edit here.
+"""
+
+import argparse
+import importlib
+import sys
+
+GROUPS = ("memory", "journal", "scratchpad", "workers")
+
+
+def _groups():
+    for name in GROUPS:
+        try:
+            module = importlib.import_module(f"braid.{name}")
+        except ModuleNotFoundError:
+            continue  # not built yet: skip silently
+        if hasattr(module, "add_arguments") and hasattr(module, "run"):
+            yield name, module
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="braid", description="braid for a0lite")
+    parser.add_argument("--home", help="override A0LITE_HOME for the braid state")
+    sub = parser.add_subparsers(dest="group")
+    loaded = {}
+    for name, module in _groups():
+        p = sub.add_parser(name, help=getattr(module, "HELP", ""))
+        module.add_arguments(p)
+        loaded[name] = module
+    parser.add_argument("--json", action="store_true", help="print one JSON object")
+    args = parser.parse_args(argv)
+    if not args.group or args.group not in loaded:
+        parser.print_help()
+        return 2
+    try:
+        return loaded[args.group].run(args) or 0
+    except SystemExit:
+        raise
+    except Exception as error:  # a refusal is a message and exit 1
+        print(f"braid {args.group}: {error}", file=sys.stderr)
+        return 1

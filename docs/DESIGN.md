@@ -1,0 +1,73 @@
+# braid on a0lite - design
+
+Owner direction (2026-12-14): rewrite braid from scratch for a0lite, or redesign braid fully to
+match a0lite's philosophy. This is the design that both workers and the seat build from.
+
+## What a0lite already is (read from `/Users/kifir/projects/agents/a0lite`, commit ff6bf49)
+
+- Python, standard library only, one tool (the terminal), ~4.5k lines of source.
+- Extension system: every `@extensible` function in `extensions.<file>` can be wrapped
+  (`@wrap`), and run before / after (`@before`, `@after`) by any `extensions/*.py` file in a
+  config root or a plugin, at import. Commands are `@command(...)`; tools are values built from
+  `extensions.tools`; the system prompt is assembled in `extensions.agent.sections()` /
+  `system_prompt()`.
+- Plugins: `plugins/<author>/<repo>/` of any config root; a plugin is `plugin.json` +
+  `extensions/*.py` + `skills/<name>/SKILL.md` + `prompts/<name>.md`. A project's config root is
+  `<project>/.a0lite/`; the global root is `~/.a0lite/config/<path>/.a0lite` and
+  `~/.a0lite/config/` for everything. `plugins/<author>/<repo>` is loaded from any root.
+- State lives under `~/.a0lite` (A0LITE_HOME); `paths.roots()` lists the config roots that apply
+  to a directory.
+
+## What braid is, mapped onto a0lite
+
+| braid function | a0lite mechanism | file |
+| --- | --- | --- |
+| memory: semantic, episodic, heuristics, scratchpad | extension injecting into `agent.sections()` + `braid` CLI | `extensions/memory.py`, `braid/memory.py` |
+| journal (intent/decision/outcome/constraint) | CLI + file at `~/.a0lite/braid/journal/<slug>.jsonl` | `extensions/journal.py`, `braid/journal.py` |
+| skills catalog | the plugin's `skills/*/SKILL.md` | `skills/` |
+| prompt identity / preferences | the plugin's `prompts/*.md` + a section added in `agent.sections()` | `prompts/`, `extensions/identity.py` |
+| orchestrator: workers, registry, timers | CLI launching `a0lite` subprocesses + registry JSON | `extensions/workers.py`, `braid/workers.py` |
+| console / telegram | not in v1: a0lite is a terminal product; say so here rather than port the daemon | - |
+
+## Philosophy rules this rewrite keeps
+
+1. One tool: the terminal. The agent reaches braid through commands (`braid memory search ...`,
+   `braid journal append ...`, `braid worker start ...`), never through a new tool class unless
+   a0lite's `extensions.tools` makes it one line.
+2. Zero dependencies: standard library only, Python >= 3.12 (a0lite's floor).
+3. Settings at every level: read config from `~/.a0lite/config/.a0lite/config.json` under a
+   `braid` key; never hardcode paths - derive from `core.paths.HOME`.
+4. Every extensible hook is used, never the core rewritten: `extensions/*.py` files register
+   only in decorators at import and do nothing else at import.
+5. State is JSON/JSONL files under `A0LITE_HOME/braid/`, human-readable, append-only where it
+   records history.
+6. Skills are `SKILL.md` files with frontmatter (name, description), the same as a0lite's.
+
+## Layout
+
+```
+.a0lite/plugins/braid/braid/   the plugin a0lite loads from a project that carries this repo
+  plugin.json
+  extensions/memory.py         system-prompt injection from the stores
+  extensions/journal.py
+  extensions/identity.py       braid preferences section
+  extensions/workers.py
+  skills/...                   braid's skills as a0lite skills
+  prompts/...                  braid prompt fragments
+braid/                          the Python package (CLI + stores), importable by tests
+  memory.py  journal.py  workers.py  cli.py
+tests/                          python3 -m unittest discover
+```
+
+## CLI
+
+`python3 -m braid <group> <verb>` (plus a `bin/braid` wrapper):
+
+- `braid memory recall <query>` - semantic search (substring/token match on the JSONL store)
+- `braid memory remember <text> --type semantic|episodic|heuristic --tags a,b`
+- `braid memory episodes ...`, `braid memory heuristic add ...`
+- `braid scratchpad get|set|add <text>`
+- `braid journal append` (JSON on stdin), `braid journal tail`, `braid journal search <query>`
+- `braid worker register|list|close` (registry JSON under `A0LITE_HOME/braid/workers.json`)
+
+Every command prints JSON (one line) or plain text; exit 0 success, 1 refusal with a reason.

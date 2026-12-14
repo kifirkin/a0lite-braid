@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# braid CLI launcher: python3 -m braid from the repo that carries this package
+exec python3 -m braid "$@"

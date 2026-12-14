@@ -1,0 +1,7 @@
+{
+  "name": "braid/braid",
+  "title": "braid",
+  "description": "Memory, journal, workers and skills for a0lite - braid rebuilt on a0lite's extension system",
+  "version": "0.1.0",
+  "a0lite": ">=0.10"
+}
