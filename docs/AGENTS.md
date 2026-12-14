@@ -1,0 +1,43 @@
+# braid-a0lite DOX
+
+## Purpose
+
+braid rebuilt on a0lite's extension system: memory, journal, workers and skills as an a0lite plugin, plus the `braid` CLI package the agent calls through its terminal. This file is the repository's DOX rail.
+
+## Ownership
+
+Entry points:
+
+- `python3 -m braid <group> <verb> ...`, or `bin/braid` - the CLI; `braid/cli.py` dispatches to one module per group.
+- `.a0lite/plugins/braid/braid/plugin.json` - the plugin a0lite discovers in this project's `.a0lite` root.
+- `python3 -m unittest discover -t . tests` - the tests.
+
+| Path | Owns |
+| --- | --- |
+| `braid/` | The Python package: `cli.py` (the one entry point), `__main__.py`, `__init__.py` (`__version__`) |
+| `.a0lite/plugins/braid/braid/` | The a0lite plugin: `plugin.json`, `extensions/` (hooks into a0lite), `prompts/` (prompt fragments) |
+| `tests/` | Standard library `unittest` tests of the CLI and the plugin files |
+| `docs/` | `DESIGN.md`, the design this repository builds from, and this DOX rail |
+| `bin/braid` | Shell launcher for `python3 -m braid` |
+
+## Local Contracts
+
+- Standard library only, Python 3.12 or newer (a0lite's floor); no third-party dependencies.
+- The plugin is a0lite's: `extensions/*.py` files register hooks at import and do nothing else at import; they extend a0lite, they never rewrite it.
+- `prompts/braid.md` is the braid section of the system prompt; `extensions/identity.py` adds it to `extensions.agent.sections()` under the name `braid`.
+- State is JSON and JSONL under `A0LITE_HOME/braid`; the CLI is how the agent touches it.
+- The CLI prints JSON (one line) or plain text: exit 0 for success, 1 for a refusal with a reason, 2 for usage.
+
+## Work Guidance
+
+- A new CLI group is a module `braid/<group>.py` with `add_arguments(sub)` and `run(args) -> int`; `cli.py` lists the group names in `GROUPS`.
+- A change to what a file means, or to how the plugin loads, updates this file in the same change.
+
+## Verification
+
+- `python3 -m unittest discover -t . tests`, from the repository root.
+- The plugin loads in a0lite: from a trusted worktree with an isolated `A0LITE_HOME` under `tmp/`, `plugins list` shows `braid/braid on`, and the `braid` section of `agent.sections()` is `prompts/braid.md`.
+
+## Child DOX Index
+
+None yet. Deeper documentation: [DESIGN.md](DESIGN.md) for the design, [../README.md](../README.md) for running it.
