@@ -80,23 +80,26 @@ def write_home(home: Path, url: str, project: Path = ROOT) -> None:
     (home / "config" / ".a0lite" / "config.json").write_text(json.dumps(settings), encoding="utf-8")
 
 
-def environment(home: Path) -> dict:
+def environment(home: Path, user_home: Path | None = None) -> dict:
     """This environment with A0LITE_HOME moved to the temp folder and no session to forward to.
 
     A0LITE_HOME is where a0lite keeps its state, so the real ~/.a0lite is never written. HOME stays
-    as it is: a0lite reads the user's ~/.agents/skills through it, as it does for any user.
+    as it is: a0lite reads the user's ~/.agents/skills through it, as it does for any user. A
+    measurement that must not depend on those passes an empty `user_home` instead.
     """
     env = {**os.environ, "A0LITE_HOME": str(home), "PYTHONPATH": str(A0LITE)}
+    if user_home is not None:
+        env["HOME"] = str(user_home)
     env.pop("A0LITE_SESSION", None)  # a session would take the message instead of running it
     return env
 
 
-def boot(home: Path, url: str, text: str = "Say hi in one word.") -> subprocess.CompletedProcess:
+def boot(home: Path, url: str, text: str = "Say hi in one word.", *, user_home: Path | None = None) -> subprocess.CompletedProcess:
     """One a0lite turn against the stub, the way a worker runs one."""
     return subprocess.run(
         [sys.executable, "-m", "a0lite", "--isolated", "message", text],
         cwd=ROOT,
-        env=environment(home),
+        env=environment(home, user_home),
         capture_output=True,
         text=True,
         timeout=120,

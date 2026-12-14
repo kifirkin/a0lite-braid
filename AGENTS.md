@@ -19,7 +19,7 @@ Entry points:
 | `braid/store.py` | The one advisory lock over braid's state: `locked(home)` holds `fcntl.flock` on `<home>/braid/.lock` around a write; `home(args)` resolves the a0lite home (`--home`, `A0LITE_HOME`, `~/.a0lite`) |
 | `.a0lite/plugins/braid/braid/` | The a0lite plugin: `plugin.json`, `extensions/` (hooks into a0lite), `prompts/` (prompt fragments) |
 | `tests/` | Standard library `unittest` tests of the CLI and the plugin files |
-| `docs/` | `DESIGN.md`, the design this repository builds from |
+| `docs/` | `DESIGN.md`, the design this repository builds from; `PROMPT-SIZE.md`, the boot prompt's size by region; dated smoke and audit records |
 | `bin/braid.py` | The launcher: `python3 bin/braid.py <group> ...` from any directory; `bin/braid` wraps it |
 | `scripts/install.py` | The installer: one symlink from a0lite's global config root to this plugin |
 | `pyproject.toml` | The installable package: `pip install -e .` puts `braid` on PATH |
