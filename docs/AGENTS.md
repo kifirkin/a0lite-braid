@@ -14,7 +14,7 @@ Entry points:
 
 | Path | Owns |
 | --- | --- |
-| `braid/` | The Python package: `cli.py` (the one entry point), `__main__.py`, `__init__.py` (`__version__`) |
+| `braid/` | The Python package: `cli.py` (the one entry point), the group modules a subcommand each (`memory.py`, `journal.py`, `scratchpad.py`), `__main__.py`, `__init__.py` (`__version__`) |
 | `.a0lite/plugins/braid/braid/` | The a0lite plugin: `plugin.json`, `extensions/` (hooks into a0lite), `prompts/` (prompt fragments) |
 | `tests/` | Standard library `unittest` tests of the CLI and the plugin files |
 | `docs/` | `DESIGN.md`, the design this repository builds from, and this DOX rail |
@@ -25,6 +25,7 @@ Entry points:
 - Standard library only, Python 3.12 or newer (a0lite's floor); no third-party dependencies.
 - The plugin is a0lite's: `extensions/*.py` files register hooks at import and do nothing else at import; they extend a0lite, they never rewrite it.
 - `prompts/braid.md` is the braid section of the system prompt; `extensions/identity.py` adds it to `extensions.agent.sections()` under the name `braid`.
+- `extensions/scratchpad.py` adds the pad, `$A0LITE_HOME/braid/scratchpad.json`, to the same sections under the name `scratchpad` when it is not empty; `braid/scratchpad.py` is the CLI that writes it.
 - State is JSON and JSONL under `A0LITE_HOME/braid`; the CLI is how the agent touches it.
 - The CLI prints JSON (one line) or plain text: exit 0 for success, 1 for a refusal with a reason, 2 for usage.
 

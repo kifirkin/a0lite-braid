@@ -22,7 +22,8 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
 
 | braid function | a0lite mechanism | file |
 | --- | --- | --- |
-| memory: semantic, episodic, heuristics, scratchpad | extension injecting into `agent.sections()` + `braid` CLI | `extensions/memory.py`, `braid/memory.py` |
+| memory: semantic, episodic, heuristics | extension injecting into `agent.sections()` + `braid` CLI | `extensions/memory.py`, `braid/memory.py` |
+| scratchpad: the state of the task | extension injecting into `agent.sections()` + `braid` CLI | `extensions/scratchpad.py`, `braid/scratchpad.py` |
 | journal (intent/decision/outcome/constraint) | CLI + file at `$A0LITE_HOME/braid/journal/YYYY-MM-DD.jsonl` | `extensions/journal.py`, `braid/journal.py` |
 | skills catalog | the plugin's `skills/*/SKILL.md` | `skills/` |
 | prompt identity / preferences | the plugin's `prompts/*.md` + a section added in `agent.sections()` | `prompts/`, `extensions/identity.py` |
@@ -49,13 +50,14 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
 .a0lite/plugins/braid/braid/   the plugin a0lite loads from a project that carries this repo
   plugin.json
   extensions/memory.py         system-prompt injection from the stores
+  extensions/scratchpad.py     the scratchpad as a section of the prompt
   extensions/journal.py
   extensions/identity.py       braid preferences section
   extensions/workers.py
   skills/...                   braid's skills as a0lite skills
   prompts/...                  braid prompt fragments
 braid/                          the Python package (CLI + stores), importable by tests
-  memory.py  journal.py  workers.py  cli.py
+  memory.py  journal.py  scratchpad.py  workers.py  cli.py
 tests/                          python3 -m unittest discover
 ```
 
@@ -66,7 +68,7 @@ tests/                          python3 -m unittest discover
 - `braid memory add <text> [--type semantic|episodic|heuristic] [--tags a,b] [--importance 0.5] [--source s]`
 - `braid memory search <query> [--type T] [--tag T] [--limit N]` - substring/token match on the JSONL store
 - `braid memory list [--type T] [--limit N]`, `braid memory forget <id>`
-- `braid scratchpad get|set|add <text>`
+- `braid scratchpad get|set|add <text>` - the pad is `$A0LITE_HOME/braid/scratchpad.json`; `set` with no text clears it, and the prompt section keeps the newest part of a long pad
 - `braid journal [add] <text> [--tag T]` - an entry; add is the default verb
 - `braid journal list [--date DAY] [--limit N]`, `braid journal search <query>`, `braid journal show|rm <id>`
 - `braid worker register|list|close` (registry JSON under `A0LITE_HOME/braid/workers.json`)
