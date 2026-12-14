@@ -15,7 +15,7 @@ Entry points:
 
 | Path | Owns |
 | --- | --- |
-| `braid/` | The Python package: `cli.py` (the one entry point), the group modules a subcommand each (`memory.py`, `journal.py`, `scratchpad.py`), `__main__.py`, `__init__.py` (`__version__`) |
+| `braid/` | The Python package: `cli.py` (the one entry point), the group modules a subcommand each (`memory.py`, `journal.py`, `scratchpad.py`, `workers.py`, `worktrees.py`), `launch.py` (how a worker is started), `store.py`, `__main__.py`, `__init__.py` (`__version__`) |
 | `braid/store.py` | The one advisory lock over braid's state: `locked(home)` holds `fcntl.flock` on `<home>/braid/.lock` around a write; `home(args)` resolves the a0lite home (`--home`, `A0LITE_HOME`, `~/.a0lite`) |
 | `.a0lite/plugins/braid/braid/` | The a0lite plugin: `plugin.json`, `extensions/` (hooks into a0lite), `prompts/` (prompt fragments) |
 | `tests/` | Standard library `unittest` tests of the CLI and the plugin files |

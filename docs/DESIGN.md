@@ -24,7 +24,7 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
 | --- | --- | --- |
 | memory: semantic, episodic, heuristics | extension injecting into `agent.sections()` + `braid` CLI | `extensions/memory.py`, `braid/memory.py` |
 | scratchpad: the state of the task | extension injecting into `agent.sections()` + `braid` CLI | `extensions/scratchpad.py`, `braid/scratchpad.py` |
-| journal (intent/decision/outcome/constraint) | CLI + file at `$A0LITE_HOME/braid/journal/YYYY-MM-DD.jsonl` | `extensions/journal.py`, `braid/journal.py` |
+| journal (intent/decision/outcome/constraint) | CLI + file at `$A0LITE_HOME/braid/journal/YYYY-MM-DD.jsonl` | `braid/journal.py` |
 | skills catalog | the plugin's `skills/*/SKILL.md` | `skills/` |
 | prompt identity / preferences | the plugin's `prompts/*.md` + a section added in `agent.sections()` | `prompts/`, `extensions/identity.py` |
 | orchestrator: workers, registry, timers | CLI launching `a0lite` subprocesses + registry JSON | `extensions/workers.py`, `braid/workers.py` |
@@ -53,9 +53,8 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
   plugin.json
   extensions/memory.py         system-prompt injection from the stores
   extensions/scratchpad.py     the scratchpad as a section of the prompt
-  extensions/journal.py
   extensions/identity.py       the braid section, naming the CLI
-  extensions/workers.py
+  extensions/workers.py        the worker's own section, from BRAID_WORKER / BRAID_WORKER_BRIEF
   skills/...                   braid's skills as a0lite skills
   prompts/...                  braid prompt fragments
 braid/                          the Python package (CLI + stores), importable by tests

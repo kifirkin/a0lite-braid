@@ -187,4 +187,4 @@ for config in CONFIGS:
 - Small N proves little: see `probe-evaluation` for the decision rule, control-arm sanity and statistics.
 - For trials that outlive one turn, run them as a background terminal in the `terminal` tool and read the output when a0lite reports it ended.
 
-For subprocess persistence and monitoring across trials, delegate to **process-control** for tmux patterns.
+For subprocess persistence and monitoring across trials, keep the trial's process in a variable and read its output with `select` as the harness above does; a background terminal in the `terminal` tool is the other long surface.

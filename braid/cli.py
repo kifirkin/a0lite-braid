@@ -1,8 +1,8 @@
 """python3 -m braid <group> <verb> ... - the one entry point.
 
 Each braid/<group>.py module registers its own subparser: add_arguments(sub)
-and run(args) -> int. This file never names a group, so a new module is a new
-subcommand with no edit here.
+and run(args) -> int. A new group is a new module plus its name in GROUPS; this
+file knows nothing else about it.
 """
 
 import argparse
