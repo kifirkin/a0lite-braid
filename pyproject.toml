@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "braid-a0lite"
+description = "braid on a0lite: memory, journal, scratchpad, workers and skills as an a0lite plugin"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+dynamic = ["version"]
+
+[project.scripts]
+braid = "braid.cli:main"
+
+[tool.setuptools]
+packages = ["braid"]
+
+[tool.setuptools.dynamic]
+version = { attr = "braid.__version__" }

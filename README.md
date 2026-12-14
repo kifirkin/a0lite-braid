@@ -20,7 +20,18 @@ go to `~/.a0lite`. The plugin applies when this worktree is the working director
 answer the trust question, run `a0lite trust`, or put `{"/path/to/worktree": true}` in
 `$A0LITE_HOME/trust.json`.
 
-The agent reaches braid through the terminal: `python3 -m braid --help` (or `bin/braid`).
+The agent reaches braid through the terminal: `braid --help` once installed, or
+`python3 bin/braid.py --help` from any directory without an install.
+
+## Install
+
+`python3 bin/braid.py --help` runs the CLI from any directory with nothing installed. To put
+`braid` on PATH instead:
+
+```sh
+pip install -e .
+braid --help
+```
 
 ## Tests
 
@@ -37,7 +48,9 @@ skills catalog and the tools list; it needs an a0lite checkout at `~/projects/ag
 | Path | What it is |
 | --- | --- |
 | `.a0lite/plugins/braid/braid/` | the plugin a0lite loads: `plugin.json`, `extensions/` (hooks), `prompts/` (`braid.md`), `skills/` |
-| `braid/` | the CLI package behind `python3 -m braid`: `cli.py` dispatches to one module per group |
-| `bin/braid` | shell launcher for `python3 -m braid` |
+| `braid/` | the CLI package behind `bin/braid.py` and the installed `braid`: `cli.py` dispatches to one module per group |
+| `bin/braid.py` | Python launcher for the CLI: finds the package from its own location, so it runs from any directory |
+| `bin/braid` | Shell wrapper for `bin/braid.py` |
+| `pyproject.toml` | Package metadata and the `braid` console script (`pip install -e .`) |
 | `tests/` | `unittest` tests of the CLI, the plugin and the boot |
 | `docs/` | `DESIGN.md` and the boot smoke record |

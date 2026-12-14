@@ -52,18 +52,21 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
   extensions/memory.py         system-prompt injection from the stores
   extensions/scratchpad.py     the scratchpad as a section of the prompt
   extensions/journal.py
-  extensions/identity.py       braid preferences section
+  extensions/identity.py       the braid section, naming the CLI
   extensions/workers.py
   skills/...                   braid's skills as a0lite skills
   prompts/...                  braid prompt fragments
 braid/                          the Python package (CLI + stores), importable by tests
   memory.py  journal.py  scratchpad.py  workers.py  worktrees.py  cli.py
+bin/braid.py                    the launcher: python3 bin/braid.py <group> ... from any directory
+bin/braid                       shell wrapper for bin/braid.py
+pyproject.toml                  the package and its `braid` console script (pip install -e .)
 tests/                          python3 -m unittest discover
 ```
 
 ## CLI
 
-`python3 -m braid <group> <verb>` (plus a `bin/braid` wrapper):
+`braid <group> <verb>` once installed (`pip install -e .`), else `python3 <repo>/bin/braid.py <group> <verb>` - both run from any directory (`bin/braid` is the shell wrapper):
 
 - `braid memory add <text> [--type semantic|episodic|heuristic] [--tags a,b] [--importance 0.5] [--source s]`
 - `braid memory search <query> [--type T] [--tag T] [--limit N]` - substring/token match on the JSONL store

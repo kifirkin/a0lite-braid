@@ -8,7 +8,7 @@ braid rebuilt on a0lite's extension system: memory, journal, workers and skills 
 
 Entry points:
 
-- `python3 -m braid <group> <verb> ...`, or `bin/braid` - the CLI; `braid/cli.py` dispatches to one module per group.
+- `braid <group> <verb> ...` once installed, or `python3 bin/braid.py <group> <verb> ...` without an install, from any directory - the CLI; `braid/cli.py` dispatches to one module per group.
 - `.a0lite/plugins/braid/braid/plugin.json` - the plugin a0lite discovers in this project's `.a0lite` root.
 - `python3 -m unittest discover -t . tests` - the tests.
 
@@ -18,13 +18,14 @@ Entry points:
 | `.a0lite/plugins/braid/braid/` | The a0lite plugin: `plugin.json`, `extensions/` (hooks into a0lite), `prompts/` (prompt fragments) |
 | `tests/` | Standard library `unittest` tests of the CLI and the plugin files |
 | `docs/` | `DESIGN.md`, the design this repository builds from |
-| `bin/braid` | Shell launcher for `python3 -m braid` |
+| `bin/braid.py` | The launcher: `python3 bin/braid.py <group> ...` from any directory; `bin/braid` wraps it |
+| `pyproject.toml` | The installable package: `pip install -e .` puts `braid` on PATH |
 
 ## Local Contracts
 
 - Standard library only, Python 3.12 or newer (a0lite's floor); no third-party dependencies.
 - The plugin is a0lite's: `extensions/*.py` files register hooks at import and do nothing else at import; they extend a0lite, they never rewrite it.
-- `prompts/braid.md` is the braid section of the system prompt; `extensions/identity.py` adds it to `extensions.agent.sections()` under the name `braid`.
+- `prompts/braid.md` is the braid section of the system prompt; `extensions/identity.py` adds it to `extensions.agent.sections()` under the name `braid`, replacing its `{braid}` token with the CLI's invocation (the repository's `bin/braid.py`, else an installed `braid`).
 - `extensions/scratchpad.py` adds the pad, `$A0LITE_HOME/braid/scratchpad.json`, to the same sections under the name `scratchpad` when it is not empty; `braid/scratchpad.py` is the CLI that writes it.
 - `extensions/memory.py` adds the heuristics from `$A0LITE_HOME/braid/memory/entries.jsonl` to the same sections under the name `memory`: highest importance first, at most five, at most 1200 characters; `braid/memory.py` is the CLI that writes the store.
 - State is JSON and JSONL under `A0LITE_HOME/braid`; the CLI is how the agent touches it.
@@ -38,7 +39,7 @@ Entry points:
 ## Verification
 
 - `python3 -m unittest discover -t . tests`, from the repository root.
-- The plugin loads in a0lite: from a trusted worktree with an isolated `A0LITE_HOME` under `tmp/`, `plugins list` shows `braid/braid on`, and the `braid` section of `agent.sections()` is `prompts/braid.md`.
+- The plugin loads in a0lite: from a trusted worktree with an isolated `A0LITE_HOME` under `tmp/`, `plugins list` shows `braid/braid on`, and the `braid` section of `agent.sections()` is `prompts/braid.md` with the CLI invocation in place of `{braid}`.
 
 ## Child DOX Index
 
