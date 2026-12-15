@@ -1,4 +1,10 @@
 __pycache__/
 *.pyc
+.DS_Store
+.ruff_cache/
+.pytest_cache/
 .worker.log
 tmp/
+build/
+dist/
+*.egg-info/

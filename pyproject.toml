@@ -1,17 +1,23 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "a0lite-braid"
 description = "braid on a0lite: memory, journal, scratchpad, workers and skills as an a0lite plugin"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = []
 dynamic = ["version"]
 
 [project.scripts]
 braid = "braid.cli:main"
+
+[project.urls]
+Repository = "https://github.com/kifirkin/a0lite-braid"
+Issues = "https://github.com/kifirkin/a0lite-braid/issues"
 
 [tool.setuptools]
 packages = ["braid"]

@@ -3,11 +3,16 @@
 The braid agent on a0lite: memory, journal, scratchpad, workers, timers, the seat and skills as an
 a0lite plugin, plus the `braid` CLI the agent calls through its terminal.
 
-Design: docs/DESIGN.md. Boot smoke: docs/SMOKE-2026-12-14.md. Prompt size: docs/PROMPT-SIZE.md.
+Requires Python 3.12 or newer and an a0lite installation or checkout. No third-party dependencies.
+
+Docs: [design](docs/DESIGN.md), [boot smoke](docs/SMOKE-2026-12-14.md),
+[live trial](docs/LIVE-TRIAL-2026-12-15.md), [prompt size](docs/PROMPT-SIZE.md),
+[skills audit](docs/SKILLS-AUDIT-2026-12-14.md), [tree audit](docs/AUDIT-2026-12-15.md).
 
 ## Quickstart
 
-Run the real a0lite from this checkout, in this worktree, with state out of `~/.a0lite`:
+Run the real a0lite from this checkout, with the plugin loaded from `.a0lite/` and state out of
+`~/.a0lite`:
 
 ```sh
 A0LITE_HOME=/tmp/a0lite-home PYTHONPATH=/path/to/a0lite \
@@ -16,8 +21,8 @@ A0LITE_HOME=/tmp/a0lite-home PYTHONPATH=/path/to/a0lite \
 
 `PYTHONPATH` is the folder that holds the `a0lite/` package (the a0lite checkout), not the package
 folder itself. `A0LITE_HOME` is where a0lite keeps config, chats and braid's state; without it they
-go to `~/.a0lite`. The plugin applies when this worktree is the working directory and is trusted:
-answer the trust question, run `a0lite trust`, or put `{"/path/to/worktree": true}` in
+go to `~/.a0lite`. The plugin applies when this checkout is the working directory and is trusted:
+answer the trust question, run `a0lite trust`, or put `{"/path/to/checkout": true}` in
 `$A0LITE_HOME/trust.json`. `python3 scripts/install.py` links the plugin into a0lite's global config
 root instead, so it applies in every project (see Install).
 
@@ -84,8 +89,8 @@ python3 -m unittest discover -t . tests
 skills catalog and the tools list; `tests/test_e2e_install.py` does the same from a project that is
 not this repository, after `scripts/install.py`; `tests/test_e2e_prompt_size.py` measures what that
 boot request costs by region, against its budget, and is the instrument behind docs/PROMPT-SIZE.md.
-The e2e tests need an a0lite checkout at `~/projects/agents/a0lite` (or `A0LITE_CHECKOUT`) and skip
-without one.
+The e2e tests need an a0lite checkout and skip without one: set `A0LITE_CHECKOUT` to it (the default
+is `~/projects/agents/a0lite`).
 
 ## Layout
 
@@ -99,3 +104,8 @@ without one.
 | `pyproject.toml` | Package metadata and the `braid` console script (`pip install -e .`) |
 | `tests/` | `unittest` tests of the CLI, the plugin and the boot |
 | `docs/` | `DESIGN.md`, `PROMPT-SIZE.md` and the dated records |
+| `LICENSE` | MIT license |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
