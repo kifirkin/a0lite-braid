@@ -1,7 +1,7 @@
 # a0lite-braid
 
-The braid agent on a0lite: memory, journal, scratchpad, workers and skills as an a0lite plugin, plus
-the `braid` CLI the agent calls through its terminal.
+The braid agent on a0lite: memory, journal, scratchpad, workers, timers, the seat and skills as an
+a0lite plugin, plus the `braid` CLI the agent calls through its terminal.
 
 Design: docs/DESIGN.md. Boot smoke: docs/SMOKE-2026-12-14.md. Prompt size: docs/PROMPT-SIZE.md.
 
@@ -45,6 +45,34 @@ For the CLI: `python3 bin/braid.py --help` runs from any directory with nothing 
 pip install -e .
 braid --help
 ```
+
+## Always online: seat and timers
+
+The seat keeps one a0lite session resident under a pty and wakes it when a timer comes due:
+
+```sh
+braid seat start --project /path/to/project   # start the supervisor, wait for the session socket
+braid seat status                             # supervisor, child, chat, pending timers, last event
+braid seat say "check the journal"            # send now, or queue in seat.json while no socket is up
+braid seat transcript --limit 20              # print the live conversation
+braid seat stop                               # end the supervisor and its session
+```
+
+Before it spawns a session, the seat answers the trust question the way `a0lite trust` does for the
+project folder and its ancestors that bring instructions, config or skills: those folders get `true`
+in `$A0LITE_HOME/trust.json`. No other folder is trusted. State is `$A0LITE_HOME/braid/seat.json`,
+events `seat-events.jsonl`, child output `seat.log`.
+
+```sh
+braid timer set 60 "check the log" --tag deploy  # a durable timer, in $A0LITE_HOME/braid/timers.json
+braid timer list --all                           # newest due first; --all includes fired
+braid timer due --json                           # due, unfired timers; non-mutating
+braid timer cancel <id>                          # remove a pending timer
+braid timer fire <id>                            # stamp it fired (refuses a second time)
+```
+
+The seat delivers each due timer as a message into the session and then stamps it fired. If the
+message does not reach a running session, the timer stays due for the next loop.
 
 ## Tests
 

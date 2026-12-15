@@ -28,16 +28,16 @@ moves them by tens of characters.
 | Region | Characters | Tokens (est.) |
 | --- | ---: | ---: |
 | base prompt (`prompts/system.md`) | 1,096 | 274 |
-| `<cwd>` | 99 | 25 |
-| `<context>` (AGENTS.md) | 4,254 | 1,064 |
-| `<skills>` (catalog) | 7,506 | 1,877 |
+| `<cwd>` | 92 | 23 |
+| `<context>` (AGENTS.md) | 4,707 | 1,177 |
+| `<skills>` (catalog) | 7,401 | 1,851 |
 | `<date>` | 20 | 5 |
 | `<image>` | 46 | 12 |
-| `<braid>` | 950 | 238 |
-| **system prompt** | **14,085** | **3,522** |
+| `<braid>` | 1,317 | 330 |
+| **system prompt** | **14,793** | **3,699** |
 | tools schema (`terminal`) | 989 | 248 |
-| messages (JSON) | 14,327 | 3,582 |
-| **request body (JSON)** | **15,423** | **3,856** |
+| messages (JSON) | 15,040 | 3,760 |
+| **request body (JSON)** | **16,136** | **4,034** |
 
 The section rows are the text between a section's tags; the wrappers (`\n\n<name>\n` … `\n</name>`)
 are counted in the system prompt row only. `messages` is the system message and the user's message
@@ -45,21 +45,21 @@ are counted in the system prompt row only. `messages` is the system message and 
 
 ## Where it goes
 
-- `<skills>` is over half of the system prompt (7,506 of 14,085). One line per skill:
-  `<SKILL.md path> | <title> | <description>`. Of the 16 lines here, the descriptions are about
-  5,300 characters (a0lite keeps at most 500 of each) and the absolute paths about 1,800. Every
+- `<skills>` is half of the system prompt (7,401 of 14,793). One line per skill:
+  `<SKILL.md path> | <title> | <description>`. Of the 16 lines here, the descriptions are 5,297
+  characters (a0lite keeps at most 500 of each) and the absolute paths 1,694. Every
   skill added to `skills/` costs its line; a shorter description in a `SKILL.md` front matter is
   the lever on the rest.
-- `<context>` is the project's `AGENTS.md` verbatim, in `<file path=...>` tags: 4,254 characters,
-  4,071 of them the file. It is the second largest region and the one this repository edits most.
+- `<context>` is the project's `AGENTS.md` verbatim, in `<file path=...>` tags: 4,707 characters,
+  4,531 of them the file. It is the second largest region and the one this repository edits most.
 - The base prompt is a0lite's own (`prompts/system.md`, 1,096); the `<braid>` section is
-  `prompts/braid.md` with the CLI invocation substituted (950).
+  `prompts/braid.md` with the CLI invocation substituted (1,317).
 - The tools schema is a0lite's single `terminal` tool, its description and argument schema (989).
 - `<cwd>`, `<date>` and `<image>` are tens of characters each.
 
 ## Budget
 
-The test holds a ceiling of 5,000 estimated tokens for the whole request body, against the 3,856
+The test holds a ceiling of 5,000 estimated tokens for the whole request body, against the 4,034
 measured here. It is a ceiling, not a target: a change that crosses it is a prompt-budget
 decision, so raise it only together with this table. The failure message says the same.
 

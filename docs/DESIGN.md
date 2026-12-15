@@ -27,7 +27,9 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
 | journal (intent/decision/outcome/constraint) | CLI + file at `$A0LITE_HOME/braid/journal/YYYY-MM-DD.jsonl` | `braid/journal.py` |
 | skills catalog | the plugin's `skills/*/SKILL.md` | `skills/` |
 | prompt identity / preferences | the plugin's `prompts/*.md` + a section added in `agent.sections()` | `prompts/`, `extensions/identity.py` |
-| orchestrator: workers, registry, timers | CLI launching `a0lite` subprocesses + registry JSON | `extensions/workers.py`, `braid/workers.py` |
+| orchestrator: workers, registry | CLI launching `a0lite` subprocesses + registry JSON | `extensions/workers.py`, `braid/workers.py` |
+| timers: durable wake-ups | CLI + `$A0LITE_HOME/braid/timers.json`, fired as messages into the session | `braid/timer.py` |
+| seat: the always-online supervisor | pty child (`a0lite`, `a0lite resume <chat>`) + session socket + state/events JSON | `braid/seat.py` |
 | console / telegram | not in v1: a0lite is a terminal product; say so here rather than port the daemon | - |
 
 ## Philosophy rules this rewrite keeps
@@ -59,7 +61,7 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
   skills/...                   braid's skills as a0lite skills
   prompts/...                  braid prompt fragments
 braid/                          the Python package (CLI + stores), importable by tests
-  memory.py  journal.py  scratchpad.py  workers.py  worktrees.py  store.py  cli.py
+  memory.py  journal.py  scratchpad.py  workers.py  worktrees.py  timer.py  seat.py  store.py  cli.py
 bin/braid.py                    the launcher: python3 bin/braid.py <group> ... from any directory
 bin/braid                       shell wrapper for bin/braid.py
 scripts/install.py              links the plugin into a0lite's global config root, so every project loads it
@@ -79,5 +81,7 @@ tests/                          python3 -m unittest discover
 - `braid journal list [--date DAY] [--limit N]`, `braid journal search <query>`, `braid journal show|rm <id>`
 - `braid workers start|list|check|close` (registry JSON under `A0LITE_HOME/braid/workers.json`; `start --worktree dir` gives a worker a git worktree of its own)
 - `braid worktrees create|list|remove` (the git worktrees of workers, in a repository)
+- `braid timer set <seconds> <reason...> [--tag T]`, `braid timer list [--all]`, `braid timer cancel <id>`, `braid timer due [--json]`, `braid timer fire <id>` - durable timers in `$A0LITE_HOME/braid/timers.json`
+- `braid seat start [--project DIR]`, `braid seat run [--project DIR]`, `braid seat status [--json]`, `braid seat stop`, `braid seat say <text...>`, `braid seat transcript [--limit N]` - the supervisor keeping one a0lite session resident and awake on timers
 
 Every command prints JSON (one line) or plain text; exit 0 success, 1 refusal with a reason.
