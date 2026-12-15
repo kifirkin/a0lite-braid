@@ -15,10 +15,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from braid import launch
+from braid import launch, workers
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELDS = {"id", "pid", "cwd", "branch", "brief", "output", "startedAt", "status", "closedAt"}
+FIELDS = {"id", "pid", "pidStarted", "cwd", "branch", "brief", "output", "startedAt", "status", "closedAt"}
 
 # What A0LITE_BIN is in the tests: a stand-in that records how it was called and then stays up.
 FAKE = """#!/bin/sh
@@ -250,6 +250,61 @@ class WorkerTests(unittest.TestCase):
         done = self.braid("workers", "list")
         self.assertEqual(done.returncode, 1)
 
+    def test_start_records_the_process_start_time(self):
+        self.start()
+        entry = self.registry()["w1"]
+        self.assertTrue(entry["pidStarted"])
+        self.assertEqual(entry["pidStarted"], workers.pid_started(entry["pid"]))
+        checked = self.braid("workers", "check", "w1")
+        self.assertIn("w1 running", checked.stdout)
+
+    def test_close_does_not_signal_a_recycled_pid(self):
+        self.start()
+        sleeper = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(sleeper.wait)
+        self.addCleanup(sleeper.kill)
+        path = self.home / "braid" / "workers.json"
+        registry = json.loads(path.read_text(encoding="utf-8"))
+        registry["w1"]["pid"] = sleeper.pid  # the row's worker is gone and its pid now belongs to the sleeper
+        registry["w1"]["pidStarted"] = "Thu Jan  1 00:00:00 1970"
+        path.write_text(json.dumps(registry), encoding="utf-8")
+        done = self.braid("workers", "close", "w1", "--outcome", "completed")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("stale pid", done.stdout)
+        self.assertIsNone(sleeper.poll())  # the unrelated process is still alive
+        self.assertTrue(self.registry()["w1"]["closedAt"])
+
+    def test_start_removes_the_worktree_when_the_brief_has_a_nul(self):
+        repo = self.repository()
+        self.brief.write_bytes(b"bad \x00 brief\n")
+        tree = self.tmp / "wt"
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--worktree", str(tree), "--repo", str(repo))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("NUL", done.stderr)
+        self.assertFalse(tree.exists())
+        listed = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout
+        self.assertNotIn(f"worktree {tree}", listed)
+        branches = subprocess.run(["git", "branch", "--list", "worker/w1/wt"], cwd=repo, capture_output=True, text=True).stdout
+        self.assertEqual(branches.strip(), "")
+        self.assertFalse((self.home / "braid" / "workers.json").exists())
+
+    def test_start_refuses_a_brief_larger_than_argv(self):
+        self.brief.write_text("x" * (launch.ARGV_LIMIT + 1), encoding="utf-8")
+        done = self.braid("workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.project))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("100_000", done.stderr)
+        self.assertIn("argv", done.stderr)
+        self.assertFalse((self.home / "braid" / "workers.json").exists())
+
+    def test_home_expands_a_tilde(self):
+        home = self.tmp / "h"
+        env = dict(self.env, HOME=str(home))
+        done = self.braid(
+            "--home", "~/x", "workers", "start", "w1", "--brief", str(self.brief), "--cwd", str(self.project), env=env
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((home / "x" / "braid" / "workers.json").is_file())
+
     def test_json_output(self):
         self.start()
         listed = self.braid("--json", "workers", "list")
@@ -257,6 +312,9 @@ class WorkerTests(unittest.TestCase):
         entry = json.loads(listed.stdout)["w1"]
         self.assertEqual(entry["id"], "w1")
         self.assertTrue(entry["alive"])
+        after = self.braid("workers", "list", "--json")
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(json.loads(after.stdout)["w1"]["id"], "w1")
 
     def test_home_option_names_the_state(self):
         env = dict(self.env)

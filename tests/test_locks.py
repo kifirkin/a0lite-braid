@@ -32,7 +32,7 @@ class Locks(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
-        self.env = {**os.environ, "A0LITE_HOME": str(self.home)}
+        self.env = {**os.environ, "A0LITE_HOME": str(self.home), "A0LITE_BIN": "true"}
 
     def braid(self, *argv: str) -> subprocess.CompletedProcess:
         """One CLI command as a process, in this test's home."""
@@ -86,6 +86,16 @@ class Locks(unittest.TestCase):
         self.together([("scratchpad", "add", f"s{i}") for i in range(8)])
         pad = json.loads((self.home / "braid" / "scratchpad.json").read_text(encoding="utf-8"))
         self.assertEqual(sorted(pad["text"].splitlines()), [f"s{i}" for i in range(8)])
+
+    def test_concurrent_worker_starts_keep_every_row(self) -> None:
+        # the registry is read, changed and written back: without the lock, the last writer wins
+        brief = self.home / "brief.md"
+        brief.write_text("do it\n", encoding="utf-8")
+        self.together(
+            [("workers", "start", f"w{i}", "--brief", str(brief), "--cwd", str(self.home)) for i in range(1, 9)]
+        )
+        registry = json.loads((self.home / "braid" / "workers.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(registry), [f"w{i}" for i in range(1, 9)])
 
     def test_a_write_creates_the_lock_file_and_a_read_does_not(self) -> None:
         for argv in (("memory", "list"), ("journal", "list"), ("scratchpad", "get")):

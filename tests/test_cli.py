@@ -1,7 +1,10 @@
 import contextlib
 import io
+import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -32,6 +35,26 @@ class ProcessTest(unittest.TestCase):
         result = run("--help")
         self.assertEqual(result.returncode, 0)
         self.assertIn("usage: braid", result.stdout)
+
+
+class JsonFlagTest(unittest.TestCase):
+    """--json works wherever it is written: before the group and after the verb."""
+
+    def test_both_spellings_on_two_groups(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = {**os.environ, "A0LITE_HOME": home}
+            for argv in (
+                ("--json", "memory", "list"),
+                ("memory", "list", "--json"),
+                ("--json", "journal", "list"),
+                ("journal", "list", "--json"),
+            ):
+                with self.subTest(argv=argv):
+                    result = subprocess.run(
+                        [sys.executable, "-m", "braid", *argv], cwd=ROOT, env=env, capture_output=True, text=True
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIsInstance(json.loads(result.stdout), dict)
 
 
 class Fake:

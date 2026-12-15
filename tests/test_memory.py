@@ -134,6 +134,69 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual((code, out), (1, ""))
         self.assertIn("deadbeef", err)
 
+    def test_forget_removes_one_of_two_rows_with_the_same_id(self) -> None:
+        self.store.parent.mkdir(parents=True)
+        row = {"id": "abcdefabcdef", "text": "one", "type": "semantic", "tags": [], "importance": 0.5, "created": ""}
+        self.store.write_text(json.dumps(row) + "\n" + json.dumps({**row, "text": "two"}) + "\n", encoding="utf-8")
+        code, out, err = self.braid("memory", "forget", "abcdef")
+        self.assertEqual(code, 0, err)
+        self.assertIn("abcdefabcdef", out)
+        self.assertEqual([entry["text"] for entry in self.entries()], ["two"])
+
+    def test_forget_refuses_an_ambiguous_prefix(self) -> None:
+        self.store.parent.mkdir(parents=True)
+        rows = [
+            {"id": f"abcdef00000{i}", "text": text, "type": "semantic", "tags": [], "importance": 0.5, "created": ""}
+            for i, text in ((1, "one"), (2, "two"))
+        ]
+        self.store.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        code, _, err = self.braid("memory", "forget", "abcdef")
+        self.assertEqual(code, 1)
+        self.assertIn("abcdef000001", err)
+        self.assertIn("abcdef000002", err)
+        self.assertEqual(len(self.entries()), 2)
+
+    def test_ids_are_twelve_hex_characters(self) -> None:
+        self.braid("memory", "add", "one")
+        [entry] = self.entries()
+        self.assertEqual(len(entry["id"]), 12)
+
+    def test_add_draws_an_id_the_store_does_not_have(self) -> None:
+        self.store.parent.mkdir(parents=True)
+        taken = {"id": "deadbeefdead", "text": "old", "type": "semantic", "tags": [], "importance": 0.5, "created": ""}
+        self.store.write_text(json.dumps(taken) + "\n", encoding="utf-8")
+        with patch("braid.memory.secrets.token_hex", side_effect=["deadbeefdead", "cafebabecafe"]):
+            code, _, err = self.braid("memory", "add", "new")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([entry["id"] for entry in self.entries()], ["deadbeefdead", "cafebabecafe"])
+
+    def test_a_bool_importance_is_not_an_entry(self) -> None:
+        self.store.parent.mkdir(parents=True)
+        good = {"id": "abc12345", "text": "kept", "type": "semantic", "tags": [], "importance": 0.5, "created": ""}
+        wrong = {**good, "id": "bool0001", "text": "dropped", "importance": True}
+        self.store.write_text(json.dumps(wrong) + "\n" + json.dumps(good) + "\n", encoding="utf-8")
+        code, out, _ = self.braid("memory", "list")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.texts(out), ["kept"])
+
+    def test_limit_zero_is_refused(self) -> None:
+        self.braid("memory", "add", "one")
+        code, _, err = self.braid("memory", "list", "--limit", "0")
+        self.assertEqual(code, 1)
+        self.assertIn("limit", err)
+
+    def test_json_flag_after_the_verb(self) -> None:
+        self.braid("memory", "add", "alpha")
+        code, out, err = self.braid("memory", "list", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["entries"][0]["text"], "alpha")
+
+    def test_home_expands_a_tilde(self) -> None:
+        with patch.dict(os.environ, {"HOME": str(self.home)}):
+            code, _, err = self.braid("--home", "~/x", "memory", "add", "tilde", home=False)
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.home / "x" / "braid" / "memory" / "entries.jsonl").is_file())
+
     def test_add_refuses_an_unknown_type(self) -> None:
         code, _, err = self.braid("memory", "add", "x", "--type", "dream")
         self.assertEqual(code, 1)

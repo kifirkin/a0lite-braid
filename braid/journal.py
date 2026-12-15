@@ -2,8 +2,9 @@
 
 An entry is one line of `$A0LITE_HOME/braid/journal/YYYY-MM-DD.jsonl`: id, ts,
 text, tags, cwd and project. `add` appends, `list` and `search` read back,
-`show` and `rm` find one by id or a unique prefix of it. The root is
-`core.paths.HOME`, so the journal lives wherever a0lite does.
+`show` and `rm` find one by id or a unique prefix of it. The root is the
+a0lite home: `--home` or `A0LITE_HOME`, else `core.paths.HOME` when a0lite's
+core is importable, else `~/.a0lite`.
 """
 
 import json
@@ -25,7 +26,6 @@ def add_arguments(sub) -> None:
     sub.add_argument("--tag", action="append", default=[], metavar="TAG", help="tag the entry (repeatable)")
     sub.add_argument("--date", metavar="DAY", help="the day to list, YYYY-MM-DD (default today)")
     sub.add_argument("--limit", type=int, metavar="N", help="keep the newest N")
-    sub.add_argument("--json", action="store_true", help="print one JSON object")
 
 
 def run(args) -> int:
@@ -91,7 +91,12 @@ def _rows(root: Path, day: str | None = None):
                 entry = json.loads(line) if line.strip() else None
             except ValueError:
                 continue
-            if isinstance(entry, dict) and "id" in entry and "text" in entry:
+            if (
+                isinstance(entry, dict)
+                and isinstance(entry.get("id"), str)
+                and isinstance(entry.get("text"), str)
+                and isinstance(entry.get("ts"), str)
+            ):
                 yield file, index, entry
 
 
@@ -107,8 +112,8 @@ def _newest(entries: list[dict]) -> list[dict]:
 def _limited(entries: list[dict], limit: int | None) -> list[dict]:
     if limit is None:
         return entries
-    if limit < 0:
-        raise ValueError("--limit cannot be negative")
+    if limit < 1:
+        raise ValueError("--limit must be 1 or more")
     return entries[:limit]
 
 
@@ -132,9 +137,10 @@ def _remove(file: Path, index: int) -> None:
 
 
 def _home(args) -> Path:
-    """The a0lite home: --home names another home, else core.paths resolves the default."""
-    home = getattr(args, "home", None)
-    return Path(home) if home else _paths_home()
+    """The a0lite home: --home or A0LITE_HOME as store.home resolves it, else a0lite's own when core imports."""
+    if getattr(args, "home", None) or os.environ.get("A0LITE_HOME"):
+        return store.home(args)
+    return _paths_home() or store.home(args)
 
 
 def _root(home: Path) -> Path:
@@ -142,12 +148,13 @@ def _root(home: Path) -> Path:
     return home / "braid" / "journal"
 
 
-def _paths_home() -> Path:
+def _paths_home() -> Path | None:
+    """a0lite's own home when its core imports, else None."""
     _beside_a0lite()
     try:
         from core import paths
     except ModuleNotFoundError:
-        raise ValueError("a0lite's core is not importable: run beside the a0lite source or pass --home") from None
+        return None
     return paths.HOME
 
 
@@ -197,8 +204,11 @@ def _one(words) -> str:
 
 
 def _line(entry: dict) -> str:
-    """One entry as one line: local time, short id, text."""
-    stamp = datetime.fromisoformat(entry["ts"]).strftime("%Y-%m-%d %H:%M:%S")
+    """One entry as one line: local time, short id, text; a ts that is not a time is shown as it is."""
+    try:
+        stamp = datetime.fromisoformat(entry["ts"]).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        stamp = entry["ts"]
     return f"{stamp}  {entry['id'][:8]}  {' '.join(entry['text'].splitlines())}"
 
 

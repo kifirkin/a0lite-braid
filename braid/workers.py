@@ -10,27 +10,26 @@ its branch back into the repository and removes its worktree.
 Every command prints plain text, or one JSON object with `--json`.
 """
 
+import argparse
 import json
 import os
 import re
 import signal
+import subprocess
 import time
 from pathlib import Path
 
-from braid import launch, worktrees
+from braid import launch, store, worktrees
 
 HELP = "Start, list, check and close the a0lite workers of briefs"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TERM_GRACE = 5.0  # seconds a closed worker has to end before it is killed
+JSON = argparse.ArgumentParser(add_help=False)  # --json on every verb: the root flag must not be the only place
+JSON.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print one JSON object")
 
 
 def now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S%z")
-
-
-def home(args) -> Path:
-    """The braid state: `--home`, else A0LITE_HOME, else ~/.a0lite."""
-    return Path(args.home or os.environ.get("A0LITE_HOME") or Path.home() / ".a0lite").expanduser().absolute()
 
 
 def file(home: Path) -> Path:
@@ -57,8 +56,21 @@ def write(home: Path, workers: dict) -> None:
     os.replace(temporary, path)
 
 
-def alive(pid) -> bool:
-    """Whether a process with this pid runs. One of another user counts: it cannot be signalled, and it is not gone."""
+def pid_started(pid) -> str | None:
+    """When the process with this pid started, as ps prints it; None when no such process runs."""
+    if not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        done = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True)
+    except OSError:
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.strip() or None
+
+
+def running(pid) -> bool:
+    """Whether any process has this pid now, whoever it is."""
     if not isinstance(pid, int) or pid <= 0:
         return False
     try:
@@ -68,6 +80,23 @@ def alive(pid) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def alive(pid, started: str | None = None) -> bool:
+    """Whether the process with this pid is the one a row recorded: it runs, and it started at that time.
+
+    A pid is not an identity: the system reuses them, so a row that recorded one is only
+    alive while the process that carries it now started when the worker did. A row with no
+    recorded start time has nothing to match, so it is not alive for signalling.
+    """
+    return running(pid) and started is not None and pid_started(pid) == started
+
+
+def held(worker: dict) -> bool:
+    """Whether a row still holds its id: its process is alive, or it is an old row whose running pid cannot be checked."""
+    return alive(worker.get("pid"), worker.get("pidStarted")) or (
+        not worker.get("pidStarted") and running(worker.get("pid"))
+    )
 
 
 def find(id: str, home: Path) -> dict:
@@ -111,50 +140,57 @@ def start(
         directory = Path(cwd).expanduser().resolve()
         if not directory.is_dir():
             raise NotADirectoryError(f"No directory at {directory}")
-    workers = read(home)
-    if (old := workers.get(id)) and alive(old.get("pid")):
-        raise ValueError(f"Worker {id} runs already, pid {old['pid']}")
-    tree = None
-    if worktree:
-        repository = Path(repo).expanduser() if repo else Path.cwd()
-        branch = branch or f"worker/{id}/{worktrees.slug(Path(worktree).name)}"
-        tree = worktrees.create(repository, worktree, branch, base or "HEAD")
-        directory = Path(tree["path"])
-    log = home / "braid" / "workers" / f"{id}.log"
-    env = launch.environment(home, {"BRAID_WORKER": id, "BRAID_WORKER_BRIEF": str(brief_path)})
-    try:
-        process = launch.start(text, directory, log, env)
-    except OSError:
-        if tree:
-            worktrees.remove(repository, tree["path"], force=True)
-        raise
-    workers[id] = {
-        "id": id,
-        "pid": process.pid,
-        "cwd": str(directory),
-        "branch": branch,
-        "brief": str(brief_path),
-        "output": str(log),
-        "startedAt": now(),
-        "status": "running",
-        "closedAt": None,
-    }
-    write(home, workers)
+    with store.locked(home):  # the whole admission: the check, the row write, and the launch between them
+        workers = read(home)
+        if (old := workers.get(id)) and held(old):
+            raise ValueError(f"Worker {id} runs already, pid {old['pid']}")
+        tree = None
+        if worktree:
+            repository = Path(repo).expanduser() if repo else Path.cwd()
+            branch = branch or f"worker/{id}/{worktrees.slug(Path(worktree).name)}"
+            tree = worktrees.create(repository, worktree, branch, base or "HEAD")
+            directory = Path(tree["path"])
+        log = home / "braid" / "workers" / f"{id}.log"
+        env = launch.environment(home, {"BRAID_WORKER": id, "BRAID_WORKER_BRIEF": str(brief_path)})
+        try:
+            process = launch.start(text, directory, log, env)
+        except (OSError, ValueError):  # a NUL byte or an oversized brief is a ValueError: argv cannot carry it
+            if tree:
+                worktrees.remove(repository, tree["path"], force=True)
+                worktrees.git("branch", "-D", tree["branch"], cwd=repository)  # the tree was the branch's only user
+            raise
+        workers[id] = {
+            "id": id,
+            "pid": process.pid,
+            "pidStarted": pid_started(process.pid),
+            "cwd": str(directory),
+            "branch": branch,
+            "brief": str(brief_path),
+            "output": str(log),
+            "startedAt": now(),
+            "status": "running",
+            "closedAt": None,
+        }
+        write(home, workers)
     return workers[id]
 
 
 def listing(home: Path) -> list[dict]:
     """Every worker in the registry, with whether its process still runs."""
-    return [{**worker, "alive": alive(worker.get("pid"))} for worker in read(home).values()]
+    return [{**worker, "alive": alive(worker.get("pid"), worker.get("pidStarted"))} for worker in read(home).values()]
 
 
 def check(id: str, home: Path) -> dict:
     worker = find(id, home)
-    return {**worker, "alive": alive(worker.get("pid"))}
+    return {**worker, "alive": alive(worker.get("pid"), worker.get("pidStarted"))}
 
 
-def stop(pid: int) -> None:
-    """End a worker and what it started: its process group, asked first, then killed."""
+def stop(pid: int, started: str | None = None) -> None:
+    """End a worker and what it started: its process group, asked first, then killed.
+
+    The wait matches the process by its start time too, so a pid reused while the
+    worker ends is not killed in its place.
+    """
     try:
         group = os.getpgid(pid) == pid  # it was started as a session, so its group holds its own work too
         os.killpg(pid, signal.SIGTERM) if group else os.kill(pid, signal.SIGTERM)
@@ -164,7 +200,7 @@ def stop(pid: int) -> None:
         raise PermissionError(f"Cannot end the worker process {pid}: {error}") from None
     deadline = time.monotonic() + TERM_GRACE
     while time.monotonic() < deadline:
-        if not alive(pid):
+        if not alive(pid, started):
             return
         time.sleep(0.05)
     try:
@@ -220,25 +256,45 @@ def merge_worker(worker: dict) -> dict:
 def close(id: str, outcome: str | None, home: Path, merge: bool = False) -> dict:
     """End the worker if it still runs, and record how it ended.
 
+    The row is read under the lock, the process is ended outside it (the wait for a
+    process to end must not block the registry), then the row is read and written again
+    under the lock, so two closes cannot lose each other's update.
+
     With merge, an ended worker's branch is merged into its repository and its worktree is
     removed. A refused merge is recorded in the row, not raised: the close happened anyway.
     """
-    workers = read(home)
-    worker = workers.get(id)
+    with store.locked(home):
+        worker = _open(home, id)
+    pid, started = worker.get("pid"), worker.get("pidStarted")
+    if alive(pid, started):
+        stop(pid, started)
+    with store.locked(home):
+        workers = read(home)
+        worker = workers.get(id)
+        if not worker:
+            raise LookupError(f"No worker {id}")
+        if worker.get("closedAt"):
+            raise ValueError(f"Worker {id} is already closed: {worker.get('status')}")
+        if running(pid) and not alive(pid, started):
+            worker["pidStale"] = pid  # the pid belongs to another process now: it was not signalled
+        worker["status"] = outcome or "closed"
+        worker["closedAt"] = now()
+        if merge:
+            if alive(worker.get("pid"), worker.get("pidStarted")):  # the merge waits for the process to be gone
+                worker["mergeRefused"] = "the worker process is still running"
+            else:
+                worker.update(merge_worker(worker))
+        write(home, workers)
+    return worker
+
+
+def _open(home: Path, id: str) -> dict:
+    """A worker's row that has not closed yet, or a refusal."""
+    worker = read(home).get(id)
     if not worker:
         raise LookupError(f"No worker {id}")
     if worker.get("closedAt"):
         raise ValueError(f"Worker {id} is already closed: {worker.get('status')}")
-    if alive(worker.get("pid")):
-        stop(worker["pid"])
-    worker["status"] = outcome or "closed"
-    worker["closedAt"] = now()
-    if merge:
-        if alive(worker.get("pid")):  # the merge waits for the process to be gone
-            worker["mergeRefused"] = "the worker process is still running"
-        else:
-            worker.update(merge_worker(worker))
-    write(home, workers)
     return worker
 
 
@@ -253,6 +309,8 @@ def show(worker: dict, args) -> None:
             line += f", merge refused: {worker['mergeRefused']}"
         if worker.get("worktreeError"):
             line += f", worktree kept: {worker['worktreeError']}"
+        if worker.get("pidStale"):
+            line += f", stale pid {worker['pidStale']} not signalled"
         print(line)
     else:
         print(f"{worker['id']} {'running' if worker.get('alive') else 'not running'}, pid {worker.get('pid') or '-'}")
@@ -260,7 +318,7 @@ def show(worker: dict, args) -> None:
 
 def add_arguments(parser) -> None:
     verbs = parser.add_subparsers(dest="verb", required=True, metavar="verb")
-    start = verbs.add_parser("start", help="Start an a0lite worker on a brief")
+    start = verbs.add_parser("start", help="Start an a0lite worker on a brief", parents=[JSON])
     start.add_argument("id", help="The worker's name in the registry")
     start.add_argument("--brief", required=True, help="The brief file the worker works from")
     start.add_argument("--cwd", help="The directory the worker works in")
@@ -268,17 +326,17 @@ def add_arguments(parser) -> None:
     start.add_argument("--worktree", help="Create a git worktree there and work in it instead of --cwd")
     start.add_argument("--base", help="The commit the worktree's branch starts from (default HEAD)")
     start.add_argument("--repo", help="The repository the worktree is added to (default: this directory's)")
-    verbs.add_parser("list", help="List the workers")
-    check = verbs.add_parser("check", help="Say whether a worker's process runs")
+    verbs.add_parser("list", help="List the workers", parents=[JSON])
+    check = verbs.add_parser("check", help="Say whether a worker's process runs", parents=[JSON])
     check.add_argument("id")
-    close = verbs.add_parser("close", help="End a worker and record how it ended")
+    close = verbs.add_parser("close", help="End a worker and record how it ended", parents=[JSON])
     close.add_argument("id")
     close.add_argument("--outcome", help="What to record, such as completed, failed or stalled")
     close.add_argument("--merge", action="store_true", help="Merge its branch into the repository and remove its worktree")
 
 
 def run(args) -> int:
-    home_dir = home(args)
+    home_dir = store.home(args)
     if args.verb == "start":
         worker = start(args.id, args.brief, args.cwd, args.branch, home_dir, worktree=args.worktree, base=args.base, repo=args.repo)
         if args.json:

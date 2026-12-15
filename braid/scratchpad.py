@@ -7,6 +7,7 @@ the text, `add` appends a line, `get` reads it back. The plugin's
 what is written here is what the agent is told on its next turn.
 """
 
+import argparse
 import json
 import os
 import tempfile
@@ -17,14 +18,16 @@ from braid import store
 
 HELP = "the state of the task: get, set, add"
 VERBS = ("get", "set", "add")
+JSON = argparse.ArgumentParser(add_help=False)  # --json on every verb: the root flag must not be the only place
+JSON.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print one JSON object")
 
 
 def add_arguments(sub) -> None:
     """The scratchpad verbs and their arguments."""
     verbs = sub.add_subparsers(dest="verb", required=True)
-    verbs.add_parser("get", help="print the pad")
+    verbs.add_parser("get", help="print the pad", parents=[JSON])
     for verb, text in (("set", "replace the pad (no words clears it)"), ("add", "append a line")):
-        parser = verbs.add_parser(verb, help=text)
+        parser = verbs.add_parser(verb, help=text, parents=[JSON])
         parser.add_argument("words", nargs="*", metavar="TEXT")
 
 
@@ -69,13 +72,17 @@ def _store(args) -> Path:
 def _load(path: Path) -> dict:
     """The pad, or an empty one when it does not exist.
 
-    A file that is not a pad is a refusal, not an empty pad: a silent loss now
-    would be written over the next `add`.
+    A path that exists and is not a readable pad is a refusal, not an empty pad: a
+    silent loss now would be written over the next `add`.
     """
-    if not path.is_file():
+    if not path.exists():
         return {"text": "", "updated": ""}
+    if not path.is_file():
+        raise ValueError(f"not a scratchpad: {path}")
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        raise ValueError(f"not a readable scratchpad: {path}") from None
     except ValueError:
         raise ValueError(f"not a scratchpad: {path}") from None
     text = raw.get("text") if isinstance(raw, dict) else None

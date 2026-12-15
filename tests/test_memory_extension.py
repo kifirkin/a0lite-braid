@@ -136,6 +136,10 @@ class MemoryExtensionTest(unittest.TestCase):
         )
         self.assertEqual(self.section(self.load())["memory"], "- kept")
 
+    def test_a_bool_importance_is_not_an_entry(self) -> None:
+        self.write_store(entry("bool", "dropped", importance=True), entry("good", "kept"))
+        self.assertEqual(self.section(self.load())["memory"], "- kept")
+
     def test_an_unreadable_store_is_no_section(self) -> None:
         self.store.parent.mkdir(parents=True)
         self.store.mkdir()  # a directory where the file should be: reading it is an OSError

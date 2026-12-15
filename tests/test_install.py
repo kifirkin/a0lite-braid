@@ -61,6 +61,12 @@ class InstallTest(unittest.TestCase):
         self.assertIn("refused", result.stderr)
         self.assertEqual(self.link().resolve(), elsewhere.resolve())
 
+    def test_home_expands_a_tilde(self):
+        env = dict(os.environ, A0LITE_HOME="~/x", HOME=str(self.home))
+        result = subprocess.run([sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.home / "x" / "config" / ".a0lite" / "plugins" / "braid" / "braid").is_symlink())
+
 
 if __name__ == "__main__":
     unittest.main()

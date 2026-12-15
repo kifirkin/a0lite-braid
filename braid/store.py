@@ -17,8 +17,11 @@ from pathlib import Path
 
 
 def home(args) -> Path:
-    """The a0lite home for one command: --home wins, then A0LITE_HOME, then ~/.a0lite."""
-    return Path(getattr(args, "home", None) or os.environ.get("A0LITE_HOME") or Path.home() / ".a0lite")
+    """The a0lite home for one command: --home wins, then A0LITE_HOME, then ~/.a0lite.
+
+    `~` is expanded here, once, so every group and every store agree on where the home is.
+    """
+    return Path(getattr(args, "home", None) or os.environ.get("A0LITE_HOME") or Path.home() / ".a0lite").expanduser()
 
 
 @contextmanager

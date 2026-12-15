@@ -8,6 +8,7 @@ isolated tree in a moment. `git worktree list --porcelain` reads the group, `git
 Every command prints plain text, or one JSON object with --json.
 """
 
+import argparse
 import json
 import re
 import subprocess
@@ -15,6 +16,8 @@ from pathlib import Path
 
 HELP = "Create, list and remove the git worktrees of workers"
 NOT_BRANCH = re.compile(r"[^A-Za-z0-9_-]+")
+JSON = argparse.ArgumentParser(add_help=False)  # --json on every verb: the root flag must not be the only place
+JSON.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print one JSON object")
 
 
 def git(*args, cwd) -> str:
@@ -103,14 +106,14 @@ def remove(repository, path, force: bool = False) -> dict:
 
 def add_arguments(parser) -> None:
     verbs = parser.add_subparsers(dest="verb", required=True, metavar="verb")
-    create_parser = verbs.add_parser("create", help="Add a worktree on a new branch")
+    create_parser = verbs.add_parser("create", help="Add a worktree on a new branch", parents=[JSON])
     create_parser.add_argument("path", help="Where the worktree goes")
     create_parser.add_argument("--branch", required=True, help="The branch the worktree checks out")
     create_parser.add_argument("--base", default="HEAD", help="The commit the branch starts from")
     create_parser.add_argument("--repo", help="The repository (default: this directory's)")
-    list_parser = verbs.add_parser("list", help="List the worktrees of the repository")
+    list_parser = verbs.add_parser("list", help="List the worktrees of the repository", parents=[JSON])
     list_parser.add_argument("--repo", help="The repository (default: this directory's)")
-    remove_parser = verbs.add_parser("remove", help="End a worktree")
+    remove_parser = verbs.add_parser("remove", help="End a worktree", parents=[JSON])
     remove_parser.add_argument("path", help="The worktree to remove")
     remove_parser.add_argument("--force", action="store_true", help="Remove it even with changes in it")
     remove_parser.add_argument("--repo", help="The repository (default: this directory's)")
