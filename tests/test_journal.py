@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -108,6 +109,42 @@ class Journal(unittest.TestCase):
         result = self.braid("show", "abcdef", expect=1)
         self.assertIn("abcdef000001", result.stderr)
         self.assertIn("abcdef000002", result.stderr)
+
+    def test_a_line_without_ts_is_skipped(self):
+        self.write_day("2001-01-01", {"id": "aaaaaaaaaaaa", "text": "no ts here"})
+        self.added("today")
+        self.assertEqual([entry["text"] for entry in self.listed()], ["today"])
+        self.assertEqual(self.listed("--date", "2001-01-01"), [])
+        self.assertEqual(json.loads(self.braid("search", "no ts").stdout)["entries"], [])
+
+    def test_limit_zero_is_refused(self):
+        self.added("one")
+        self.assertIn("limit", self.braid("list", "--limit", "0", expect=1).stderr)
+        self.assertIn("limit", self.braid("search", "one", "--limit", "0", expect=1).stderr)
+
+    def test_json_before_the_group_is_not_reset(self):
+        self.added("one")
+        env = {**os.environ, "A0LITE_HOME": self.home.name}
+        result = subprocess.run(
+            [sys.executable, "-m", "braid", "--json", "journal", "list"], cwd=ROOT, env=env, capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)["entries"]), 1)
+
+    def test_a0lite_home_works_without_core(self):
+        """A copy of the package away from a0lite: A0LITE_HOME is enough, core need not import."""
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(ROOT / "braid", Path(folder) / "braid", ignore=shutil.ignore_patterns("__pycache__"))
+            home = Path(folder) / "home"
+            env = {key: value for key, value in os.environ.items() if key not in ("PYTHONPATH", "A0LITE_HOME")}
+            env["A0LITE_HOME"] = str(home)
+            hidden = subprocess.run([sys.executable, "-c", "import core"], cwd=folder, env=env, capture_output=True)
+            self.assertNotEqual(hidden.returncode, 0)  # the check is worth nothing unless core is really out of reach
+            done = subprocess.run(
+                [sys.executable, "-m", "braid", "journal", "add", "hello"], cwd=folder, env=env, capture_output=True, text=True
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(len(list((home / "braid" / "journal").glob("*.jsonl"))), 1)
 
     def test_rm_removes_one_entry(self):
         first, second = self.added("one"), self.added("two")

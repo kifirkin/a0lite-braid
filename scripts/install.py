@@ -21,8 +21,8 @@ PLUGIN = (REPO / ".a0lite" / "plugins" / "braid" / "braid").resolve()
 
 
 def home() -> Path:
-    """a0lite's home, read as `core.paths.HOME` reads it."""
-    return Path(os.environ.get("A0LITE_HOME") or Path.home() / ".a0lite").absolute()
+    """a0lite's home, read as `core.paths.HOME` reads it, with `~` expanded as the braid CLI expands it."""
+    return Path(os.environ.get("A0LITE_HOME") or Path.home() / ".a0lite").expanduser().absolute()
 
 
 def target(home: Path) -> Path:

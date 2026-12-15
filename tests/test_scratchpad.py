@@ -99,6 +99,14 @@ class ScratchpadTest(unittest.TestCase):
                 self.assertIn(str(self.store), err)
                 self.assertEqual(self.store.read_text(encoding="utf-8"), "not a pad\n")
 
+    def test_a_directory_at_the_pad_is_refused(self) -> None:
+        self.store.mkdir(parents=True)
+        for argv in (("get",), ("add", "more"), ("set", "new")):
+            with self.subTest(argv=argv):
+                code, out, err = self.braid("scratchpad", *argv)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(str(self.store), err)
+
     def test_json_output_parses(self) -> None:
         _, out, _ = self.braid("--json", "scratchpad", "add", "alpha")
         added = json.loads(out)
@@ -202,6 +210,11 @@ class ExtensionTest(unittest.TestCase):
         store = self.home / "braid" / "scratchpad.json"
         store.parent.mkdir(parents=True)
         store.write_text("{torn", encoding="utf-8")
+        self.assertEqual(self.section(self.load()), {"cwd": "kept"})
+
+    def test_a_directory_at_the_pad_is_no_section(self) -> None:
+        store = self.home / "braid" / "scratchpad.json"
+        store.mkdir(parents=True)
         self.assertEqual(self.section(self.load()), {"cwd": "kept"})
 
 

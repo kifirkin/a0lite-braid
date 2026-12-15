@@ -27,13 +27,15 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(prog="braid", description="braid for a0lite")
     parser.add_argument("--home", help="override A0LITE_HOME for the braid state")
+    parser.add_argument("--json", action="store_true", help="print one JSON object")
     sub = parser.add_subparsers(dest="group")
     loaded = {}
     for name, module in _groups():
         p = sub.add_parser(name, help=getattr(module, "HELP", ""))
+        # SUPPRESS: a flag written before the group already set it, and the group must not reset it
+        p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print one JSON object")
         module.add_arguments(p)
         loaded[name] = module
-    parser.add_argument("--json", action="store_true", help="print one JSON object")
     args = parser.parse_args(argv)
     if not args.group or args.group not in loaded:
         parser.print_help()
