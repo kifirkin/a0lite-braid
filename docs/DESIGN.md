@@ -36,8 +36,9 @@ match a0lite's philosophy. This is the design that both workers and the seat bui
    `braid journal append ...`, `braid worker start ...`), never through a new tool class unless
    a0lite's `extensions.tools` makes it one line.
 2. Zero dependencies: standard library only, Python >= 3.12 (a0lite's floor).
-3. Settings at every level: read config from `~/.a0lite/config/.a0lite/config.json` under a
-   `braid` key; never hardcode paths - derive from `core.paths.HOME`.
+3. Settings: braid has none of its own today. If it gains any, they are read from the same
+   `config/.a0lite/config.json` under a `braid` key, never hardcoded paths, and derived from
+   `core.paths.HOME` when a0lite's core is importable.
 4. Every extensible hook is used, never the core rewritten: `extensions/*.py` files register
    only in decorators at import and do nothing else at import.
 5. State is JSON/JSONL files under `A0LITE_HOME/braid/`, human-readable, append-only where it

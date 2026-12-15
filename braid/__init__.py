@@ -3,4 +3,4 @@
 State lives under A0LITE_HOME/braid (default ~/.a0lite/braid). The CLI is the
 only surface the agent uses: the terminal is a0lite's one tool.
 """
-__version__ = "0.1.0"
+__version__ = "0.3.0"
