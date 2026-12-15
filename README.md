@@ -1,4 +1,4 @@
-# braid-a0lite
+# a0lite-braid
 
 The braid agent on a0lite: memory, journal, scratchpad, workers and skills as an a0lite plugin, plus
 the `braid` CLI the agent calls through its terminal.

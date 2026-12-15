@@ -1,6 +1,6 @@
 # Ported skills audit: 24 SKILL.md files against a0lite
 
-Worker w1229, `braid-a0lite`, worktree `w1229-a0lite-skills`, branch `worker/w1229/a0lite-skills`, from
+Worker w1229, `a0lite-braid`, worktree `w1229-a0lite-skills`, branch `worker/w1229/a0lite-skills`, from
 `8bfb14f`. Date 2026-12-14.
 
 w1222 copied 24 skills from pi-braid and pi-docparser into

@@ -1,6 +1,6 @@
 # A0LITE LIVE TRIAL - the whole CLI surface with a real model
 
-Worker w1235. Repo `braid-a0lite`, worktree `/Users/kifir/projects/agents/worktrees/w1235-a0lite-live`,
+Worker w1235. Repo `a0lite-braid`, worktree `/Users/kifir/projects/agents/worktrees/w1235-a0lite-live`,
 branch `worker/w1235/a0lite-live`, from `d10a27e`. a0lite checkout `/Users/kifir/projects/agents/a0lite`,
 Python 3.15.2, Darwin 15.8.3, x86_64.
 

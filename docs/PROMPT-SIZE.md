@@ -21,7 +21,7 @@ provider's count.
 
 ## The measurement
 
-Measured 2026-12-15 from a braid-a0lite worktree, Python 3.15.2, a0lite checkout `ff6bf49`,
+Measured 2026-12-15 from a a0lite-braid worktree, Python 3.15.2, a0lite checkout `ff6bf49`,
 Darwin x86_64. The `<cwd>` and `<braid>` rows carry that worktree's absolute path; another path
 moves them by tens of characters.
 

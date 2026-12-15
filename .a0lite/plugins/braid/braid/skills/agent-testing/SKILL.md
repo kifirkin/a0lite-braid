@@ -153,7 +153,7 @@ Two arms, one difference: in this port the configuration is usually the plugin (
 import subprocess, json, os, tempfile
 
 CONFIGS = [
-    {"name": "with-braid", "cwd": "/path/to/braid-a0lite"},
+    {"name": "with-braid", "cwd": "/path/to/a0lite-braid"},
     {"name": "baseline",   "cwd": "/path/to/empty-project"},
 ]
 PROMPT = "..."
