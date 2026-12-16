@@ -5,9 +5,7 @@ a0lite plugin, plus the `braid` CLI the agent calls through its terminal.
 
 Requires Python 3.12 or newer and an a0lite installation or checkout. No third-party dependencies.
 
-Docs: [design](docs/DESIGN.md), [boot smoke](docs/SMOKE-2026-12-14.md),
-[live trial](docs/LIVE-TRIAL-2026-12-15.md), [prompt size](docs/PROMPT-SIZE.md),
-[skills audit](docs/SKILLS-AUDIT-2026-12-14.md), [tree audit](docs/AUDIT-2026-12-15.md).
+Docs: [design](docs/DESIGN.md), [prompt size](docs/PROMPT-SIZE.md).
 
 ## Quickstart
 
@@ -103,7 +101,7 @@ is `~/projects/agents/a0lite`).
 | `scripts/install.py` | Links the plugin into a0lite's global config root, for every project |
 | `pyproject.toml` | Package metadata and the `braid` console script (`pip install -e .`) |
 | `tests/` | `unittest` tests of the CLI, the plugin and the boot |
-| `docs/` | `DESIGN.md`, `PROMPT-SIZE.md` and the dated records |
+| `docs/` | `DESIGN.md` and `PROMPT-SIZE.md` |
 | `LICENSE` | MIT license |
 
 ## License

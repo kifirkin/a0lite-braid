@@ -43,7 +43,7 @@ A0LITE_HOME=$(mktemp -d) PYTHONPATH=<a0lite-checkout> \
   python3 -m a0lite --isolated message 'Say hi in one word.'
 ```
 
-The full recipe, including the stub model, is in `docs/SMOKE-2026-12-14.md`. What a cold start cannot see, and a clean machine will not have: userland skills in `~/.agents/skills`, workers already running, and any chat history.
+What a cold start cannot see, and a clean machine will not have: userland skills in `~/.agents/skills`, workers already running, and any chat history.
 
 
 ## Failure Recovery

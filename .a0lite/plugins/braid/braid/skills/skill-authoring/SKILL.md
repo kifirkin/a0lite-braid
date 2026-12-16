@@ -85,7 +85,7 @@ There is no matcher to probe here: "fires" means "was opened and followed". Meas
 
 ## Retire or merge
 
-a0lite reads no `status:` or `successor:` field: a deprecated file still costs a catalog line and can still be opened. Retiring a skill here means deleting the folder and recording the verdict and its reason in the audit doc (`docs/SKILLS-AUDIT-2026-12-14.md`).
+a0lite reads no `status:` or `successor:` field: a deprecated file still costs a catalog line and can still be opened. Retiring a skill here means deleting the folder and recording the verdict and its reason in the change or report that removes it.
 
 Merging is usually the better move: move the surviving instruction into the successor, delete the folder, record the move. A pointer file that exists so a search for the old name lands somewhere is not worth a catalog line in this port, because nothing searches skill names.
 
