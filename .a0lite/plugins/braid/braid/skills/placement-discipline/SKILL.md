@@ -1,6 +1,6 @@
 ---
 name: placement-discipline
-description: "The operational workflow around placement discipline: name the layer before building, keep domain facts out of shared layers (a fix lives where the invariant lives), carry the required ## Placement section in impl/audit/verify reports, append repairs to the placement ledger, and tamper-test the checker before trusting a green run. Use when planning or reviewing any change that touches a shared or generic layer, when writing a report, or when validating a worker's result."
+description: "Use when a change touches a shared or generic layer, or when writing a report: name the layer, keep domain facts out, carry a ## Placement section."
 triggers:
   - "wrong layer"
   - "generic layer"

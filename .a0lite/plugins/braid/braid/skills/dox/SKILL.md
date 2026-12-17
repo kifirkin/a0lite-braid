@@ -1,6 +1,6 @@
 ---
 name: dox
-description: "Maintain AGENTS.md hierarchy — agent-maintained living documentation tree with pre-edit walk and post-change update. Use when project guidelines drift, AGENTS.md files are missing or stale, or you need to set up or repair the documentation hierarchy. Use before editing files in unfamiliar or undocumented areas."
+description: "Use when AGENTS.md files are missing, stale, or guidelines drift: maintain the AGENTS.md hierarchy, walk before edits, update after changes."
 triggers:
   - "agents.md"
   - "agents.md hierarchy"

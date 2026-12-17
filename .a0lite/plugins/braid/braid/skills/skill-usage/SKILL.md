@@ -1,6 +1,6 @@
 ---
 name: skill-usage
-description: "Measure skill adoption in this port from chat scrollback: per-skill read counts, conversion from a catalog line to a read, and active or never-read buckets. Use when deciding keep, refresh or prune for a skill, taking before/after numbers around a skill change, or reporting adoption. Do NOT use for general research or project metrics outside the skills subsystem."
+description: "Use when measuring skill adoption: per-skill read counts, catalog-to-read conversion, and the active, refresh or prune call from chat scrollback."
 triggers:
   - "skill adoption"
   - "skill usage"

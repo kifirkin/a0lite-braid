@@ -1,6 +1,6 @@
 ---
 name: healthcheck
-description: "Run a structured self-diagnostic of the a0lite environment: what applies here, whether the braid plugin and its skills loaded, whether braid's state is reachable and writable, whether the terminal can do the work, and which workers or worktrees were left behind. Use when a tool misbehaves or fails, right after setup or a config change, before starting work in a fresh environment, or when the machine slows down under old agent processes."
+description: "Use when a tool misbehaves or fails, or before work in a fresh environment: self-diagnostic of the a0lite environment and braid plugin."
 triggers:
   - "healthcheck"
   - "tool diagnostics"

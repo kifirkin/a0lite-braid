@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: "Analyze a repository and generate architecture documentation, README.md, or a full documentation ecosystem. Use when documenting a codebase, summarizing architecture, or creating project docs."
+description: "Use when documenting a codebase: analyze a repository and generate architecture docs, README.md, or a full documentation ecosystem."
 triggers:
   - "readme"
   - "architecture docs"

@@ -1,6 +1,6 @@
 ---
 name: subagent-orchestration
-description: "Use when coordinating multi-agent work in this port: spawn a0lite workers on briefs, manage their lifecycles, hand off context, review and merge their branches, and clean up worktrees and stale registry rows. Covers both orchestrator and worker roles - an orchestrator is a subagent that owns coordination; every subagent orchestrates its own tools."
+description: "Use when coordinating multi-agent work: spawn a0lite workers on briefs, manage lifecycles, hand off context, merge branches, clean up worktrees."
 triggers:
   - "spawn a worker"
   - "spawn workers"

@@ -1,6 +1,6 @@
 ---
 name: agent-testing
-description: "Run and evaluate a0lite agents programmatically: drive `a0lite acp` (JSON-RPC over stdin/stdout), parse session updates, run multi-trial benchmarks, and verify tool execution results. Use when building a test harness for an agent, benchmarking or comparing agent configurations and models, asserting on the tool calls an agent made, or extracting structured results from agent runs."
+description: "Use when building a harness or benchmark for a0lite agents: drive `a0lite acp`, parse session updates, verify tool calls."
 triggers:
   - "rpc mode"
   - "agent benchmark"

@@ -1,6 +1,6 @@
 ---
 name: meta-improvement
-description: "Use when a skill change has to be measured rather than assumed: run self-improving experiments and measure skill performance. Covers archive-based evolution with staged evaluation, and testing improvements against baselines. Not for authoring a skill; `skill-authoring` owns the file and its frontmatter."
+description: "Use when a skill change must be measured, not assumed: run self-improving experiments and compare skill performance against a baseline."
 triggers:
   - "self-improvement experiment"
   - "archive-based evolution"

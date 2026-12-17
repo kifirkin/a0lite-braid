@@ -1,6 +1,6 @@
 ---
 name: probe-evaluation
-description: "Design and score a behavioral A/B probe so a null result is informative: pre-registered rubric and decision rule, control-arm sanity, blinded scoring, power and statistics (Wilson intervals, Fisher exact), and the failure catalog for probes that measured nothing. Use when probing whether a prompt, extension, or config change causes a behavioral delta, when extending a probe matrix, or when judging whether a probe's null vetoes or clears a change."
+description: "Use when probing whether a change causes a behavioral delta: pre-registered rubric, control arm, power, and a decision rule for a null result."
 triggers:
   - "behavioral probe"
   - "a/b probe"

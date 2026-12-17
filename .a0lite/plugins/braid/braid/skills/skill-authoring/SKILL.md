@@ -1,6 +1,6 @@
 ---
 name: skill-authoring
-description: "Use when a skill has to be written, repaired or retired in this port: a SKILL.md a0lite does not list, a skill nobody opens, a body nobody follows, or a shipped skill with no read evidence. Produces the file and the run that proves it. Not for an ordinary text change or a single tool call fix."
+description: "Use when a skill has to be written, repaired, or retired: a SKILL.md a0lite does not list, a skill nobody opens, or a body nobody follows."
 validated: 2026-11-02
 verdict: UNVALIDATED
 triggers:

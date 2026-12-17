@@ -1,6 +1,6 @@
 ---
 name: software-engineer
-description: "Use when writing, reviewing, or improving code. Applies universally: debugging (understand → trace → fix → verify), implementation (analyze → decompose → execute), and code review (read → critique → suggest). The universal protocol works for any language, framework, or task size."
+description: "Use when writing, reviewing, or improving code: debugging, implementation, and code review, in any language, framework, or task size."
 triggers:
   - "writing code"
   - "reviewing code"

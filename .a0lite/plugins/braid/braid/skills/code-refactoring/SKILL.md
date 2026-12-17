@@ -1,6 +1,6 @@
 ---
 name: code-refactoring
-description: "Use when restructure/move/rename files or symbols across a TypeScript codebase. Covers ast-grep import path rewrites, file moves, symbol renames, and multi-file batch updates. Always use ast-grep for structural changes over sed/regex."
+description: "Use when moving, renaming, or restructuring files or symbols in TypeScript: ast-grep import rewrites, symbol renames, batch updates."
 triggers:
   - "refactor"
   - "codemod"
