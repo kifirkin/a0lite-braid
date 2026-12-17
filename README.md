@@ -5,8 +5,6 @@ a0lite plugin, plus the `braid` CLI the agent calls through its terminal.
 
 Requires Python 3.12 or newer and an a0lite installation or checkout. No third-party dependencies.
 
-Docs: [design](docs/DESIGN.md), [prompt size](docs/PROMPT-SIZE.md).
-
 ## Quickstart
 
 Run the real a0lite from this checkout, with the plugin loaded from `.a0lite/` and state out of
@@ -83,26 +81,8 @@ message does not reach a running session, the timer stays due for the next loop.
 python3 -m unittest discover -t . tests
 ```
 
-`tests/test_e2e_boot.py` boots the real a0lite against a stub model and checks the braid prompt, the
-skills catalog and the tools list; `tests/test_e2e_install.py` does the same from a project that is
-not this repository, after `scripts/install.py`; `tests/test_e2e_prompt_size.py` measures what that
-boot request costs by region, against its budget, and is the instrument behind docs/PROMPT-SIZE.md.
-The e2e tests need an a0lite checkout and skip without one: set `A0LITE_CHECKOUT` to it (the default
-is `~/projects/agents/a0lite`).
-
-## Layout
-
-| Path | What it is |
-| --- | --- |
-| `.a0lite/plugins/braid/braid/` | the plugin a0lite loads: `plugin.json`, `extensions/` (hooks), `prompts/` (`braid.md`), `skills/` |
-| `braid/` | the CLI package behind `bin/braid.py` and the installed `braid`: `cli.py` dispatches to one module per group |
-| `bin/braid.py` | Python launcher for the CLI: finds the package from its own location, so it runs from any directory |
-| `bin/braid` | Shell wrapper for `bin/braid.py` |
-| `scripts/install.py` | Links the plugin into a0lite's global config root, for every project |
-| `pyproject.toml` | Package metadata and the `braid` console script (`pip install -e .`) |
-| `tests/` | `unittest` tests of the CLI, the plugin and the boot |
-| `docs/` | `DESIGN.md` and `PROMPT-SIZE.md` |
-| `LICENSE` | MIT license |
+The end-to-end tests need an a0lite checkout; set `A0LITE_CHECKOUT` to its path
+(the default is `~/projects/agents/a0lite`).
 
 ## License
 

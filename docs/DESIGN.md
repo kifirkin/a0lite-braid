@@ -1,7 +1,7 @@
 # braid on a0lite - design
 
-Owner direction (2026-12-14): rewrite braid from scratch for a0lite, or redesign braid fully to
-match a0lite's philosophy. This is the design that both workers and the seat build from.
+Braid's design on a0lite: the plugin, memory, journal, scratchpad, workers,
+timers, the seat, and the CLI mapped onto a0lite's extension system.
 
 ## What a0lite already is (read from `/Users/kifir/projects/agents/a0lite`, commit ff6bf49)
 
