@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from braid import cli
+from braid import __version__, cli
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,6 +35,11 @@ class ProcessTest(unittest.TestCase):
         result = run("--help")
         self.assertEqual(result.returncode, 0)
         self.assertIn("usage: braid", result.stdout)
+
+    def test_version_prints_version_and_succeeds(self):
+        result = run("--version")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), f"braid {__version__}")
 
 
 class JsonFlagTest(unittest.TestCase):

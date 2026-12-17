@@ -9,6 +9,8 @@ import argparse
 import importlib
 import sys
 
+from braid import __version__
+
 GROUPS = ("memory", "journal", "scratchpad", "workers", "worktrees", "timer", "seat")
 
 
@@ -26,6 +28,7 @@ def main(argv=None):
     """Run one command; argv defaults to this process's, so `braid = braid.cli:main` is a console script."""
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(prog="braid", description="braid for a0lite")
+    parser.add_argument("--version", action="version", version=f"braid {__version__}")
     parser.add_argument("--home", help="override A0LITE_HOME for the braid state")
     parser.add_argument("--json", action="store_true", help="print one JSON object")
     sub = parser.add_subparsers(dest="group")
